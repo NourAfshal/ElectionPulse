@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Run the dashboard (Python)</title>
+</head>
+<body>
+  <p>
+    The interactive app is served by <strong>FastAPI</strong>. See <strong>README.md</strong> for full documentation, API list, and architecture.
+  </p>
+  <p>
+    <code>pip install -r requirements.txt</code><br />
+    <code>python -m uvicorn main:app --host 127.0.0.1 --port 8888</code><br />
+    Then open <a href="http://127.0.0.1:8888/">http://127.0.0.1:8888/</a>
+  </p>
+  <p>
+    Docker: <code>docker build -f dockerfile -t rumor-dashboard:2024 .</code><br />
+    <code>docker run --rm -p 8888:8888 rumor-dashboard:2024</code>
+  </p>
+</body>
+</html>

@@ -1,0 +1,2434 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Anatomy of a Political Rumor · 2024 U.S. Election</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/dashboard.css" />
+  <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand">
+        <h1 style="background:linear-gradient(118deg,#1e3a8a 0%,#1d4ed8 42%,#7c3aed 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">The Anatomy of a Political Rumor</h1>
+        <p class="tag">2024 U.S. election &middot; cascade analytics &middot; emotion signals &middot; county-level results</p>
+      </div>
+      <div class="picker">
+        <label for="q">Find a post</label>
+        <div class="picker-row">
+          <input id="q" class="picker-input" type="search" placeholder="Type to search… (fast)" autocomplete="off" />
+        </div>
+        <div id="search-results" class="search-results" role="listbox" aria-label="Search results"></div>
+      </div>
+      <div class=”post-card”>
+        <p class=”post-text”>”{{ record.text }}”</p>
+        <div class="tags">
+          <span class="tag-pill tag-topic">{{ record.claim_type }}</span>
+          <span class="tag-pill {% if record.label == 1 %}tag-risk{% else %}tag-ok{% endif %}">{{ label_text }}</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="grid">
+    <section class="card card-col-propagation view view-analysis">
+      <h2 class="card-title">Propagation</h2>
+      <p class="sub">Influence tiers, reach proxies, and cascade structure</p>
+      <div class="plot cascade-wrap">
+        <svg id="cascade-svg" role="img" aria-label="Retweet cascade graph"></svg>
+        <div id="cascade-legend" class="cascade-legend" aria-hidden="true"></div>
+      </div>
+      <script type="application/json" id="cascade-data">{{ record.graph | tojson }}</script>
+      <div class="metrics">
+        <div><span class="m-label">Accounts</span><span class="m-val">{{ stats.node_count }}</span></div>
+        <div><span class="m-label">High influence</span><span class="m-val" id="cascade-high-inf">—</span></div>
+      </div>
+      <h3 class="h3">Composition</h3>
+      <div class="plot plot-slim">{{ plot_tier_breakdown | safe }}</div>
+    </section>
+
+    <section class="card card-col-behavior view view-analysis">
+      <h2 class="card-title">Behavior</h2>
+      <p class="sub">Emotional tone (clear radar with per-emotion colors)</p>
+      <h3 class="h3">Emotion</h3>
+      <div class="plot plot-compact">{{ plot_radar | safe }}</div>
+      <h3 class="h3">Credibility</h3>
+      <div class="plot">{{ plot_credibility | safe }}</div>
+    </section>
+
+    <section class="card card-col-model view view-analysis">
+      <h2 class="card-title">Model</h2>
+      <p class="sub">Risk score and which features pushed the verdict</p>
+      <div class="plot">{{ plot_gauge | safe }}</div>
+      <h3 class="h3">Contributions</h3>
+      <div class="plot plot-tall plot-shap">{{ plot_shap | safe }}</div>
+    </section>
+
+    <section class="card card-col-compare view view-compare">
+      <h2 class="card-title">Post comparison mode</h2>
+      <p class="sub">Select <b>2–5 posts</b>. Compare emotion, engagement, and model outputs side-by-side.</p>
+
+      <div class="controls">
+        <label class="ctl" style="flex:1;min-width:280px;">
+          <span>Search posts</span>
+          <input id="cmp-q" class="ctl-input" type="search" placeholder="Type keywords…" autocomplete="off" />
+        </label>
+        <button class="btn" id="cmp-clear" type="button">Clear</button>
+      </div>
+
+      <div id="cmp-results" class="search-results" role="listbox" aria-label="Search results"></div>
+
+      <div class="mini">
+        <div class="mini-title">Selected (2–5)</div>
+        <div id="cmp-selected" class="mini-body">Select posts from the results above.</div>
+      </div>
+
+      <div class="compare-advanced">
+        <div class="plot" id="cmp-radar-overlay" style="height:360px;"></div>
+        <div class="plot" id="cmp-parcoords" style="height:360px;"></div>
+      </div>
+
+      <div id="cmp-panel" class="compare-panel"></div>
+    </section>
+
+  
+
+    <!-- ── Open Signal Explorer ─────────────────────────────────────── -->
+    <section class="card card-col-ose view view-analysis" id="ose-section">
+      <h2 class="card-title">Open Signal Explorer</h2>
+      <p class="sub">Free-form 2D exploration across all numeric attributes — discover hidden structure, unexpected correlations, and class-separating signals with guided axis recommendations and optional clustering.</p>
+
+      <!-- Axis controls -->
+      <div class="ose-controls">
+        <label>X Axis<select class="ose-select" id="ose-x"></select></label>
+        <label>Y Axis<select class="ose-select" id="ose-y"></select></label>
+        <label>&nbsp;
+          <div class="ose-cluster-toggle-wrap">
+            <button class="ose-btn" id="ose-cluster-btn" type="button" aria-pressed="false">Clustering Off</button>
+            <div class="ose-k-wrap" id="ose-k-wrap" style="display:none;">
+              k = <span id="ose-k-val">4</span>
+              <input type="range" id="ose-k-slider" min="2" max="6" value="4" step="1">
+            </div>
+          </div>
+        </label>
+      </div>
+
+      <!-- Axis recommendations -->
+      <div class="ose-recs-bar" id="ose-recs-bar"></div>
+
+      <!-- Auto-insight bar -->
+      <div class="ose-insight-bar loading" id="ose-insight">Loading…</div>
+
+      <!-- Scatter chart -->
+      <div class="ose-chart-wrap" id="ose-chart"></div>
+
+      <!-- Cluster summaries -->
+      <div class="ose-cluster-summary" id="ose-cluster-summary"></div>
+
+      <!-- Lasso selection panel -->
+      <div class="ose-selection-panel" id="ose-selection-panel"></div>
+    </section>
+
+
+    <section class="card card-col-clusters view view-clusters">
+      <h2 class="card-title">Interactive clustering</h2>
+      <p class="sub">Cluster posts by emotions, engagement, or model score. Hover for details; click a point to view cluster stats.</p>
+      <div class="controls">
+        <label class="ctl">
+          <span>Feature set</span>
+          <select id="cl-mode" class="ctl-input">
+            <option value="emotion">Emotion vectors</option>
+            <option value="engagement">Engagement metrics</option>
+          </select>
+        </label>
+        <label class="ctl">
+          <span>Clusters (k): <b id="cl-k-val">4</b></span>
+          <input id="cl-k" class="ctl-range" type="range" min="2" max="8" value="4" step="1" />
+        </label>
+        <label class="ctl">
+          <span>Sample size</span>
+          <input id="cl-n" class="ctl-input" type="number" min="200" step="100" value="400" />
+        </label>
+      </div>
+      <div class="cluster-layout">
+        <div class="plot" id="cl-plot" style="width:100%;height:420px;"></div>
+        <aside class="cluster-side">
+          <div class="mini">
+            <div class="mini-title">Cluster summary</div>
+            <div id="cl-summary" class="mini-body">Run clustering, then click a point to view its cluster.</div>
+          </div>
+          <div class="plot" id="cl-avg-emo" style="height:260px;"></div>
+          <div class="plot" id="cl-avg-eng" style="height:260px;"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ── Claim Type Browser ─────────────────────────────────────────── -->
+    <section class="card card-col-clusters view view-claim-browser">
+      <h2 class="card-title">Claim Type Browser</h2>
+      <p class="sub">Browse and explore posts grouped by claim category &middot; {{ claim_browser_summary.total_claim_types }} types &middot; {{ claim_browser_summary.total_posts | int | string | replace(",","") }} posts</p>
+
+      <!-- Methodology banner -->
+      <div style="background:#f0f4f8;border-left:3px solid #2471A3;border-radius:4px;padding:10px 16px;font-size:13px;color:#2d3436;margin-bottom:1rem;">
+        Browse posts by claim type. Select a category to explore posts within it. This panel summarizes structural distribution, not ideological communities.
+      </div>
+
+      <!-- 28 / 72 two-column split -->
+      <div style="display:flex;gap:1rem;min-height:580px;">
+
+        <!-- ── Left sidebar: 28% ── -->
+        <div style="width:28%;flex-shrink:0;display:flex;flex-direction:column;gap:0.5rem;">
+          <input id="ctb-search" type="search" placeholder="Search claim types…"
+                 style="padding:8px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;
+                        width:100%;box-sizing:border-box;outline:none;color:#1e293b;" />
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button class="btn ctb-sort-btn ctb-btn--active" data-sort="fake_pct"
+                    type="button" style="font-size:11px;padding:4px 8px;background:#1e3a8a;color:#fff;border-color:#1e3a8a;">By fake%</button>
+            <button class="btn ctb-sort-btn" data-sort="count"
+                    type="button" style="font-size:11px;padding:4px 8px;">By count</button>
+            <button class="btn ctb-sort-btn" data-sort="avg_probability"
+                    type="button" style="font-size:11px;padding:4px 8px;">By avg probability</button>
+          </div>
+          <div id="ctb-list" style="overflow-y:auto;flex:1;max-height:500px;padding-right:2px;">
+            <p style="color:#94a3b8;font-size:13px;padding:0.5rem 0;">Loading…</p>
+          </div>
+        </div>
+
+        <!-- ── Right column: 72% ── -->
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:0.5rem;">
+
+          <!-- Summary strip (populated by JS) -->
+          <div id="ctb-summary"></div>
+
+          <!-- Controls strip -->
+          <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <select id="ctb-post-sort"
+                    style="padding:6px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:12px;background:#fff;">
+              <option value="prob_desc">probability ↓</option>
+              <option value="prob_asc">probability ↑</option>
+              <option value="eng_desc">engagement ↓</option>
+              <option value="ei_desc">emotion intensity ↓</option>
+              <option value="date_desc">date ↓</option>
+            </select>
+            <div style="display:flex;gap:3px;">
+              <button class="btn ctb-label-btn ctb-btn--active" data-label="all"
+                      type="button" style="font-size:11px;padding:4px 8px;background:#1e3a8a;color:#fff;border-color:#1e3a8a;">All</button>
+              <button class="btn ctb-label-btn" data-label="1"
+                      type="button" style="font-size:11px;padding:4px 8px;">Fake only</button>
+              <button class="btn ctb-label-btn" data-label="0"
+                      type="button" style="font-size:11px;padding:4px 8px;">Real only</button>
+            </div>
+            <span id="ctb-counter" style="margin-left:auto;font-size:12px;color:#64748b;"></span>
+          </div>
+
+          <!-- Post card grid -->
+          <div id="ctb-grid"
+               style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+                      gap:0.75rem;overflow-y:auto;flex:1;max-height:460px;padding-right:4px;">
+            <p style="color:#94a3b8;font-size:13px;">Select a claim type from the left.</p>
+          </div>
+        </div><!-- /.right -->
+
+      </div><!-- /.two-col -->
+    </section>
+
+    <!-- ── 2024 US Election Map ─────────────────────────────────────────── -->
+    <section class="card card-col-clusters view view-election-map">
+      <h2 class="card-title" style="color:#1d4ed8;border-left-color:#1d4ed8;">2024 US Election Map</h2>
+      <p class="sub">County-level presidential results · color = Trump% − Harris% margin · hover for vote totals</p>
+
+      <div class="metrics" id="em-metrics" style="grid-template-columns:repeat(3,1fr);">
+        <div>
+          <span class="m-label">Trump counties</span>
+          <span class="m-val" style="color:#b91c1c;" id="em-trump-ct">—</span>
+        </div>
+        <div>
+          <span class="m-label">Harris counties</span>
+          <span class="m-val" style="color:#1e56a0;" id="em-harris-ct">—</span>
+        </div>
+        <div>
+          <span class="m-label">Total counties</span>
+          <span class="m-val" id="em-total-ct">—</span>
+        </div>
+        <div>
+          <span class="m-label">Trump pop. vote</span>
+          <span class="m-val" style="color:#b91c1c;" id="em-trump-pct">—</span>
+        </div>
+        <div>
+          <span class="m-label">Harris pop. vote</span>
+          <span class="m-val" style="color:#1e56a0;" id="em-harris-pct">—</span>
+        </div>
+      </div>
+
+      <div id="em-status" style="margin:0.5rem 0 0.4rem;font-size:0.82rem;color:#64748b;">
+        Loading map…
+      </div>
+
+      <div class="plot" id="election-map-plot"
+           style="width:100%;min-height:500px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #f1f5f9;">
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;
+                  margin-top:0.55rem;font-size:0.75rem;font-weight:600;color:#64748b;">
+        <span style="color:#1e56a0;">← Harris wins</span>
+        <span style="font-weight:400;">margin in percentage points · red = Trump lead · blue = Harris lead</span>
+        <span style="color:#b91c1c;">Trump wins →</span>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script>
+(function () {
+  var dataEl = document.getElementById("cascade-data");
+  var svgEl = document.getElementById("cascade-svg");
+  var legEl = document.getElementById("cascade-legend");
+  if (!dataEl || !svgEl || typeof d3 === "undefined") return;
+
+  var COL_SOURCE = "#3730a3";
+  var TIER = { mega:"#7c3aed", macro:"#0284c7", micro:"#0d9488", nano:"#64748b" };
+  var EDGE = "rgba(148, 163, 184, 0.55)";
+
+  function radius(d) {
+    if (d.is_source) return 18;
+    var f = Math.log((d.followers || 0) + 1);
+    return 6 + Math.min(11, f * 1.25);
+  }
+
+  function nodeColor(d) {
+    if (d.is_source) return COL_SOURCE;
+    return (TIER[d.influence_tier] || "#64748b");
+  }
+
+  function tooltipHtml(d) {
+    if (d.is_source) {
+      return "<b>Source</b><br>" + (d.followers || 0).toLocaleString() + " followers";
+    }
+    return (
+      "<b>Amplifier</b> · " + (d.influence_tier || "unknown") +
+      "<br>" +
+      (d.followers || 0).toLocaleString() +
+      " followers"
+    );
+  }
+
+  var graph = JSON.parse(dataEl.textContent);
+  var nodes = graph.nodes.map(function (n) {
+    return Object.assign({}, n);
+  });
+  var links = graph.links.map(function (l) {
+    return { source: l.source, target: l.target };
+  });
+
+  var wrap = svgEl.parentElement;
+  /* Wider viewBox + fixed display height = graph appears zoomed out with more margin */
+  var vbW = 920;
+  var vbH = 520;
+  var dispH = 360;
+  svgEl.setAttribute("viewBox", "0 0 " + vbW + " " + vbH);
+  svgEl.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  svgEl.setAttribute("width", "100%");
+  svgEl.setAttribute("height", String(dispH));
+
+  var layer = d3.select(svgEl).append("g").attr("class", "cascade-layer");
+
+  var cx = vbW / 2;
+  var cy = vbH / 2;
+  var ring = Math.min(vbW, vbH) * 0.22;
+  nodes.forEach(function (n, i) {
+    if (n.is_source) {
+      n.x = cx;
+      n.y = cy;
+    } else {
+      var ang = (i / Math.max(nodes.length, 1)) * Math.PI * 2;
+      var jitter = (i % 7) * 6;
+      n.x = cx + Math.cos(ang) * (ring + jitter);
+      n.y = cy + Math.sin(ang) * (ring + jitter);
+    }
+  });
+
+  var linkDist = 38 + Math.min(28, Math.sqrt(nodes.length) * 3.2);
+  var simulation = d3
+    .forceSimulation(nodes)
+    .force(
+      "link",
+      d3
+        .forceLink(links)
+        .id(function (d) {
+          return d.id;
+        })
+        .distance(linkDist)
+        .strength(0.45)
+    )
+    .force("charge", d3.forceManyBody().strength(-95))
+    .force("center", d3.forceCenter(cx, cy))
+    .force(
+      "collide",
+      d3.forceCollide().radius(function (d) {
+        return radius(d) + 5;
+      })
+    );
+
+  var linkSel = layer
+    .append("g")
+    .attr("class", "cascade-links")
+    .selectAll("line")
+    .data(links)
+    .join("line")
+    .attr("stroke", EDGE)
+    .attr("stroke-width", 1.1)
+    .attr("pointer-events", "none");
+
+  var tip = d3
+    .select("body")
+    .append("div")
+    .attr("class", "cascade-tooltip")
+    .style("position", "fixed")
+    .style("pointer-events", "none")
+    .style("opacity", 0)
+    .style("z-index", 200);
+
+  function drag(simulation) {
+    function dragstarted(event) {
+      if (!event.active) simulation.alphaTarget(0.35).restart();
+      event.subject.fx = event.subject.x;
+      event.subject.fy = event.subject.y;
+    }
+    function dragged(event) {
+      event.subject.fx = event.x;
+      event.subject.fy = event.y;
+    }
+    function dragended(event) {
+      if (!event.active) simulation.alphaTarget(0);
+      event.subject.fx = null;
+      event.subject.fy = null;
+    }
+    return d3
+      .drag()
+      .container(function () {
+        return layer.node();
+      })
+      .on("start", dragstarted)
+      .on("drag", dragged)
+      .on("end", dragended);
+  }
+
+  var nodeSel = layer
+    .append("g")
+    .attr("class", "cascade-nodes")
+    .selectAll("circle")
+    .data(nodes)
+    .join("circle")
+    .attr("r", radius)
+    .attr("fill", nodeColor)
+    .attr("stroke", "#fff")
+    .attr("stroke-width", function (d) {
+      return d.is_source ? 2 : 1.2;
+    })
+    .style("cursor", "grab")
+    .attr("data-tier", function(d) { return d.influence_tier || "nano"; })
+    .call(drag(simulation))
+    .on("mouseover", function (event, d) {
+      tip.html(tooltipHtml(d)).style("opacity", 1);
+    })
+    .on("mousemove", function (event) {
+      tip.style("left", event.clientX + 12 + "px").style("top", event.clientY + 12 + "px");
+    })
+    .on("mouseout", function () {
+      tip.style("opacity", 0);
+    });
+
+  // Stamp tier data on link lines for flow-field highlight
+  linkSel
+    .attr("data-src-tier", function(d) { return (d.source && d.source.influence_tier) || "nano"; })
+    .attr("data-tgt-tier", function(d) { return (d.target && d.target.influence_tier) || "nano"; });
+
+  // Dynamically compute high-influence % from graph nodes (mega + macro tiers)
+  (function () {
+    var amplifiers = nodes.filter(function (n) { return !n.is_source; });
+    var hiCount = amplifiers.filter(function (n) {
+      return n.influence_tier === "mega" || n.influence_tier === "macro";
+    }).length;
+    var total = amplifiers.length;
+    var hiEl = document.getElementById("cascade-high-inf");
+    if (hiEl) hiEl.textContent = total > 0 ? (hiCount / total * 100).toFixed(1) + "%" : "0.0%";
+  })();
+
+  simulation.on("tick", function () {
+    linkSel
+      .attr("x1", function (d) {
+        return d.source.x;
+      })
+      .attr("y1", function (d) {
+        return d.source.y;
+      })
+      .attr("x2", function (d) {
+        return d.target.x;
+      })
+      .attr("y2", function (d) {
+        return d.target.y;
+      });
+    nodeSel.attr("cx", function (d) {
+      return d.x;
+    }).attr("cy", function (d) {
+      return d.y;
+    });
+  });
+
+  if (legEl) {
+    var items = [
+      { c: COL_SOURCE, t: "Source" },
+      { c: TIER.mega, t: "Mega" },
+      { c: TIER.macro, t: "Macro" },
+      { c: TIER.micro, t: "Micro" },
+      { c: TIER.nano, t: "Nano" },
+    ];
+    legEl.innerHTML = items
+      .map(function (x) {
+        return (
+          '<span class="cascade-legend-item"><i style="background:' +
+          x.c +
+          '"></i>' +
+          x.t +
+          "</span>"
+        );
+      })
+      .join("");
+  }
+})();
+  </script>
+  <script>
+(function () {
+  function qs(sel) { return document.querySelector(sel); }
+  function qsa(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+  function fetchJson(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+  function setEmotionOptions(selectEl, emotions, includeAll) {
+    if (!selectEl || !Array.isArray(emotions) || !emotions.length) return;
+    selectEl.innerHTML = "";
+    if (includeAll) {
+      var all = document.createElement("option");
+      all.value = "all";
+      all.textContent = "All";
+      all.selected = true;
+      selectEl.appendChild(all);
+    }
+    emotions.forEach(function (emo) {
+      var opt = document.createElement("option");
+      opt.value = emo;
+      opt.textContent = emo.charAt(0).toUpperCase() + emo.slice(1);
+      if (!includeAll && emo === "anger") opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+  function setClaimTypeOptions(selectEl, claimTypes) {
+    if (!selectEl) return;
+    selectEl.innerHTML = "";
+    (claimTypes || []).forEach(function (c) {
+      var opt = document.createElement("option");
+      opt.value = c;
+      opt.textContent = c;
+      opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+
+  var hoverInspectorBody = qs("#hover-inspector-body");
+  var hoverCache = {};
+  var hoverTimer = null;
+  var hoverReqToken = 0;
+  function escHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+  function fmtNum(v) {
+    var n = Number(v || 0);
+    return Number.isFinite(n) ? n.toLocaleString() : "0";
+  }
+  function renderHoverInspector(entry) {
+    if (!hoverInspectorBody) return;
+    if (!entry) {
+      hoverInspectorBody.textContent = "Hover a chart point to fetch richer context for that post.";
+      return;
+    }
+    hoverInspectorBody.innerHTML =
+      "<b>" + escHtml(entry.title || "Post insight") + "</b><br>" +
+      "Claim: " + escHtml(entry.claim || "unknown") +
+      " | Label: " + escHtml(entry.label || "unknown") +
+      " | p=" + Number(entry.prob || 0).toFixed(3) + "<br>" +
+      "Emotion: " + escHtml(entry.emotion || "unknown") +
+      " | Bot score: " + Number(entry.bot || 0).toFixed(3) + "<br>" +
+      "Engagement: views " + fmtNum(entry.views) +
+      ", likes " + fmtNum(entry.likes) +
+      ", replies " + fmtNum(entry.replies) +
+      ", retweets " + fmtNum(entry.retweets) +
+      (entry.preview ? "<br><span style='color:#64748b'>" + escHtml(entry.preview).slice(0, 210) + "</span>" : "");
+  }
+  function normalizeDiagnostic(d, fallbackTitle, fallbackPreview) {
+    var model = d && d.model || {};
+    var engagement = d && d.engagement || {};
+    return {
+      title: fallbackTitle || d.post_id || d.source_id || "Hovered post",
+      claim: d.claim_type || "unknown",
+      label: Number(model.label || d.label || 0) === 1 ? "Misinformation" : "Credible",
+      prob: Number(model.probability || d.probability || 0),
+      emotion: d.dominance || d.dominant_emotion || "unknown",
+      views: engagement.views || d.views || 0,
+      likes: engagement.likes || d.likes || 0,
+      replies: engagement.replies || d.replies || 0,
+      retweets: engagement.retweets || d.retweets || 0,
+      preview: d.text || d.text_preview || fallbackPreview || "",
+    };
+  }
+  function scheduleHoverFetch(postId, title, preview) {
+    if (!postId || !hoverInspectorBody) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(function () {
+      if (hoverCache[postId]) {
+        renderHoverInspector(hoverCache[postId]);
+        return;
+      }
+      var myToken = ++hoverReqToken;
+      fetchJson("/api/v1/diagnostic/" + encodeURIComponent(postId))
+        .then(function (diag) {
+          if (myToken !== hoverReqToken) return;
+          var entry = normalizeDiagnostic(diag || {}, title, preview);
+          hoverCache[postId] = entry;
+          renderHoverInspector(entry);
+        })
+        .catch(function () {
+          if (myToken !== hoverReqToken) return;
+          renderHoverInspector({
+            title: title || postId,
+            claim: "unavailable",
+            label: "unknown",
+            prob: 0,
+            emotion: "unknown",
+            bot: 0,
+            views: 0, likes: 0, replies: 0, retweets: 0,
+            preview: preview || "Could not fetch diagnostic details for this point."
+          });
+        });
+    }, 120);
+  }
+  function bindPlotHover(plotEl, picker) {
+    if (!plotEl || !picker) return;
+    plotEl.removeAllListeners && plotEl.removeAllListeners("plotly_hover");
+    plotEl.on("plotly_hover", function (ev) {
+      var p = ev && ev.points && ev.points[0];
+      if (!p) return;
+      var picked = picker(p) || {};
+      scheduleHoverFetch(picked.postId, picked.title, picked.preview);
+    });
+  }
+
+  // ── clustering init ────────────────────────────────────────────────────────
+  var clusterInited = true;
+  setTimeout(runClustering, 0);
+
+  // ── fast search picker (replaces huge select) ──────────────────────────────
+  var q = qs("#q");
+  var res = qs("#search-results");
+  var timer = null;
+
+  function renderResults(items) {
+    res.innerHTML = "";
+    items.forEach(function (it) {
+      var d = document.createElement("button");
+      d.type = "button";
+      d.className = "sr-item";
+      d.innerHTML = "<b>" + (it.probability.toFixed ? it.probability.toFixed(3) : it.probability) + "</b> · " + it.text;
+      d.addEventListener("click", function () {
+        var selectedId = it.source_id || it.post_id;
+        q.value = it.text;
+        res.innerHTML = "";
+        if (selectedId) window.location.href = "/?cascade_id=" + encodeURIComponent(selectedId);
+      });
+      res.appendChild(d);
+    });
+  }
+
+  function doSearch() {
+    var v = (q.value || "").trim();
+    if (v.length < 2) { res.innerHTML = ""; return; }
+    fetchJson("/api/v1/search?q=" + encodeURIComponent(v) + "&limit=30")
+      .then(function (j) { renderResults(j.results || []); })
+      .catch(function () { res.innerHTML = ""; });
+  }
+
+  q.addEventListener("input", function () {
+    clearTimeout(timer);
+    timer = setTimeout(doSearch, 140);
+  });
+  // ── comparator ─────────────────────────────────────────────────────────────
+  var cmpQ = qs("#cmp-q");
+  var cmpRes = qs("#cmp-results");
+  var cmpPanel = qs("#cmp-panel");
+  var cmpSelectedEl = qs("#cmp-selected");
+  var cmpClear = qs("#cmp-clear");
+  var cmpRadarOverlay = qs("#cmp-radar-overlay");
+  var cmpParcoords = qs("#cmp-parcoords");
+  var cmpSelected = []; // array of compare payloads
+  var cmpActiveId = null;
+  var cmpTimer = null;
+
+  var EMO_KEYS = ["anger","fear","joy","sadness","surprise","disgust","neutral"];
+  var EMO_COLS = {
+    anger:"#ef4444", fear:"#8b5cf6", joy:"#f59e0b", sadness:"#3b82f6",
+    surprise:"#22c55e", disgust:"#14b8a6", neutral:"#94a3b8"
+  };
+  var CARD_COLS = ["#4f46e5","#0d9488","#db2777","#ea580c","#64748b"];
+
+  function renderSelectedSummary() {
+    if (!cmpSelectedEl) return;
+    if (cmpSelected.length === 0) {
+      cmpSelectedEl.textContent = "Select posts from the results above.";
+      return;
+    }
+    if (cmpSelected.length === 1) {
+      cmpSelectedEl.textContent = "1 selected. Add at least 1 more to compare side-by-side.";
+      return;
+    }
+    cmpSelectedEl.innerHTML = cmpSelected.map(function (p, i) {
+      return "<span class='pill' style='--p:" + CARD_COLS[i % CARD_COLS.length] + "'>" +
+        "Post " + (i + 1) + " · p=" + (p.model.probability || 0).toFixed(3) +
+        " · " + p.dominance +
+      "</span>";
+    }).join(" ");
+  }
+
+  function plotEmotionBar(divId, payload, idx) {
+    var el = document.getElementById(divId);
+    if (!el) return;
+    var xs = EMO_KEYS.map(function (k) { return payload.emotion[k] || 0; });
+    var cols = EMO_KEYS.map(function (k) { return EMO_COLS[k]; });
+    var tr = {
+      type: "bar",
+      x: EMO_KEYS.map(function (k) { return k; }),
+      y: xs,
+      marker: { color: cols, opacity: 0.9 },
+      hovertemplate: "<b>%{x}</b>: %{y:.3f}<extra></extra>",
+    };
+    var layout = {
+      margin: { l: 36, r: 10, t: 10, b: 36 },
+      yaxis: { range: [0, 1], gridcolor: "#f1f5f9", zeroline: false },
+      xaxis: { tickfont: { size: 10 }, gridcolor: "#e2e8f0" },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "#fafafa",
+      showlegend: false,
+    };
+    Plotly.react(el, [tr], layout, { displayModeBar: false, responsive: true });
+  }
+
+  function plotEngagement(divId, payload) {
+    var el = document.getElementById(divId);
+    if (!el) return;
+    var e = payload.engagement || {};
+    var labels = ["views","likes","replies","retweets"];
+    var raw = [e.views||0, e.likes||0, e.replies||0, e.retweets||0];
+    var tr = {
+      type: "bar",
+      x: labels,
+      y: raw.map(function (v) { return Math.log1p(v); }),
+      customdata: raw,
+      marker: { color: "#0ea5e9", opacity: 0.85 },
+      hovertemplate: "<b>%{x}</b>: %{customdata:,}<extra></extra>",
+    };
+    var layout = {
+      margin: { l: 36, r: 10, t: 10, b: 36 },
+      yaxis: { gridcolor: "#f1f5f9", zeroline: false, title: "log" },
+      xaxis: { tickfont: { size: 10 }, gridcolor: "#e2e8f0" },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "#fafafa",
+      showlegend: false,
+    };
+    Plotly.react(el, [tr], layout, { displayModeBar: false, responsive: true });
+  }
+
+  function normalizeVals(vals) {
+    if (!vals.length) return [];
+    var maxV = Math.max.apply(null, vals);
+    if (maxV <= 0) return vals.map(function () { return 0; });
+    return vals.map(function (v) { return v / maxV; });
+  }
+
+  function colorWithAlpha(hex, alpha) {
+    var h = String(hex || "#64748b").replace("#", "");
+    if (h.length !== 6) return "rgba(100,116,139," + alpha + ")";
+    var r = parseInt(h.slice(0, 2), 16);
+    var g = parseInt(h.slice(2, 4), 16);
+    var b = parseInt(h.slice(4, 6), 16);
+    return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+  }
+
+  function renderCompareAdvanced() {
+    if (!cmpRadarOverlay || !cmpParcoords) return;
+    if (cmpSelected.length === 0) {
+      Plotly.react(cmpRadarOverlay, [], {
+        margin: { l: 20, r: 20, t: 20, b: 20 },
+        annotations: [{ text: "Select posts to build radar overlay.", showarrow: false, x: 0.5, y: 0.5, xref: "paper", yref: "paper" }],
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "#fafafa"
+      }, { displayModeBar: false, responsive: true });
+      Plotly.react(cmpParcoords, [], {
+        margin: { l: 20, r: 20, t: 20, b: 20 },
+        annotations: [{ text: "Select posts to see simple side-by-side metrics.", showarrow: false, x: 0.5, y: 0.5, xref: "paper", yref: "paper" }],
+        paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "#fafafa"
+      }, { displayModeBar: false, responsive: true });
+      return;
+    }
+    if (!cmpActiveId || !cmpSelected.some(function (p) { return p.post_id === cmpActiveId; })) {
+      cmpActiveId = cmpSelected[0].post_id;
+    }
+
+    var cascadeNorm = normalizeVals(cmpSelected.map(function (p) { return Number(p.cascade_size || 0); }));
+    var dims = ["probability", "cascade_size", "emo_anger", "emo_fear", "emo_joy", "emo_sadness"];
+    var radarTraces = cmpSelected.map(function (p, idx) {
+      var c = CARD_COLS[idx % CARD_COLS.length];
+      var isActive = (p.post_id === cmpActiveId);
+      var values = [
+        Number((p.model && p.model.probability) || 0),
+        Number(cascadeNorm[idx] || 0),
+        Number((p.emotion && p.emotion.anger) || 0),
+        Number((p.emotion && p.emotion.fear) || 0),
+        Number((p.emotion && p.emotion.joy) || 0),
+        Number((p.emotion && p.emotion.sadness) || 0),
+      ];
+      values.push(values[0]);
+      return {
+        type: "scatterpolar",
+        r: values,
+        theta: dims.concat([dims[0]]),
+        fill: "toself",
+        name: "Post " + (idx + 1),
+        customdata: [p.post_id],
+        line: { color: c, width: isActive ? 2.4 : 1.4 },
+        fillcolor: colorWithAlpha(c, isActive ? 0.28 : 0.10),
+        opacity: isActive ? 1 : 0.35,
+        hovertemplate: "<b>Post " + (idx + 1) + "</b><br>id=" + p.post_id + "<extra></extra>",
+      };
+    });
+    Plotly.react(cmpRadarOverlay, radarTraces, {
+      margin: { l: 26, r: 26, t: 12, b: 12 },
+      polar: { radialaxis: { visible: true, range: [0, 1], gridcolor: "#e2e8f0" }, angularaxis: { tickfont: { size: 10 } } },
+      legend: { orientation: "h", y: 1.15, x: 0 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "#fafafa",
+    }, { displayModeBar: false, responsive: true });
+    cmpRadarOverlay.removeAllListeners && cmpRadarOverlay.removeAllListeners("plotly_click");
+    cmpRadarOverlay.on("plotly_click", function (ev) {
+      var cn = ev && ev.points && ev.points[0] && ev.points[0].curveNumber;
+      if (cn == null || !cmpSelected[cn]) return;
+      cmpActiveId = cmpSelected[cn].post_id;
+      renderComparePanel();
+    });
+
+    var metricLabels = ["Model p", "Cascade (norm)", "Engagement (norm)"];
+    var maxEng = Math.max.apply(null, cmpSelected.map(function (p) {
+      var e = p.engagement || {};
+      return Number(e.total || ((e.views || 0) + (e.likes || 0) + (e.replies || 0) + (e.retweets || 0)));
+    }).concat([1]));
+    var metricBars = cmpSelected.map(function (p, idx) {
+      var e = p.engagement || {};
+      var eng = Number(e.total || ((e.views || 0) + (e.likes || 0) + (e.replies || 0) + (e.retweets || 0)));
+      return {
+        type: "bar",
+        name: "Post " + (idx + 1),
+        x: metricLabels,
+        y: [
+          Number((p.model && p.model.probability) || 0),
+          Number(cascadeNorm[idx] || 0),
+          maxEng > 0 ? (eng / maxEng) : 0
+        ],
+        marker: { color: CARD_COLS[idx % CARD_COLS.length], opacity: 0.86 },
+        customdata: [p.post_id, p.post_id, p.post_id, p.post_id],
+        hovertemplate: "<b>%{x}</b>: %{y:.3f}<extra>" + p.post_id + "</extra>",
+      };
+    });
+    Plotly.react(cmpParcoords, metricBars, {
+      barmode: "group",
+      margin: { l: 40, r: 18, t: 16, b: 44 },
+      yaxis: { range: [0, 1], gridcolor: "#f1f5f9", zeroline: false },
+      xaxis: { tickfont: { size: 11 } },
+      legend: { orientation: "h", y: 1.18, x: 0 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "#fafafa",
+    }, { displayModeBar: false, responsive: true });
+    cmpParcoords.removeAllListeners && cmpParcoords.removeAllListeners("plotly_click");
+    cmpParcoords.on("plotly_click", function (ev) {
+      var pid = ev && ev.points && ev.points[0] && ev.points[0].customdata;
+      if (!pid) return;
+      cmpActiveId = pid;
+      renderComparePanel();
+    });
+  }
+
+  function renderComparePanel() {
+    if (!cmpPanel) return;
+    renderSelectedSummary();
+    renderCompareAdvanced();
+
+    if (cmpSelected.length < 2) {
+      // Show a preview card so users can confirm selection is working
+      cmpPanel.innerHTML = cmpSelected.map(function (p, i) {
+        var c = CARD_COLS[i % CARD_COLS.length];
+        var pid = p.post_id;
+        var prob = (p.model && p.model.probability) || 0;
+        var lbl = (p.model && p.model.label) === 1 ? "Misinformation" : "Credible";
+        return (
+          "<article class='cmp-card " + (cmpActiveId === pid ? "is-active" : "") + "' data-cmp-pid='" + pid + "' style='--c:" + c + "'>" +
+            "<header class='cmp-head'>" +
+              "<div class='cmp-title'>Selected</div>" +
+              "<div class='cmp-meta'>" +
+                "<span class='pill' style='--p:" + c + "'>" + lbl + " · p=" + prob.toFixed(3) + "</span>" +
+                "<span class='pill' style='--p:" + c + "'>Dominance: " + (p.dominance || "unknown") + "</span>" +
+              "</div>" +
+            "</header>" +
+            "<div class='cmp-text'>" + (p.text || "").slice(0, 350) + "…</div>" +
+            "<div class='cmp-grids'>" +
+              "<div class='cmp-plot'><div class='cmp-sub'>Emotion distribution</div><div class='plot' id='emo_" + pid + "' style='height:170px;'></div></div>" +
+              "<div class='cmp-plot'><div class='cmp-sub'>Engagement (log)</div><div class='plot' id='eng_" + pid + "' style='height:170px;'></div></div>" +
+            "</div>" +
+            "<div class='cmp-actions'>" +
+              "<button class='btn' data-open='" + p.post_id + "' type='button'>Open full analysis</button>" +
+              "<button class='btn' data-remove='" + p.post_id + "' type='button'>Remove</button>" +
+            "</div>" +
+          "</article>"
+        );
+      }).join("");
+      cmpSelected.forEach(function (p, i) {
+        plotEmotionBar("emo_" + p.post_id, p, i);
+        plotEngagement("eng_" + p.post_id, p);
+      });
+      qsa("[data-open]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          window.location.href = "/?cascade_id=" + encodeURIComponent(b.dataset.open);
+        });
+      });
+      qsa("[data-remove]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var pid = b.dataset.remove;
+          cmpSelected = cmpSelected.filter(function (p) { return p.post_id !== pid; });
+          if (cmpActiveId === pid) cmpActiveId = cmpSelected[0] ? cmpSelected[0].post_id : null;
+          renderComparePanel();
+        });
+      });
+      qsa("[data-cmp-pid]").forEach(function (card) {
+        card.addEventListener("click", function (ev) {
+          var ctrl = ev.target && ev.target.closest && ev.target.closest("[data-open],[data-remove]");
+          if (ctrl) return;
+          cmpActiveId = card.getAttribute("data-cmp-pid");
+          renderComparePanel();
+        });
+      });
+      return;
+    }
+
+    cmpPanel.innerHTML = cmpSelected.map(function (p, i) {
+      var c = CARD_COLS[i % CARD_COLS.length];
+      var pid = p.post_id;
+      var dom = p.dominance || "unknown";
+      var prob = (p.model && p.model.probability) || 0;
+      var lbl = (p.model && p.model.label) === 1 ? "Misinformation" : "Credible";
+      return (
+        "<article class='cmp-card " + (cmpActiveId === pid ? "is-active" : "") + "' data-cmp-pid='" + pid + "' style='--c:" + c + "'>" +
+          "<header class='cmp-head'>" +
+            "<div class='cmp-title'>Post " + (i + 1) + "</div>" +
+            "<div class='cmp-meta'>" +
+              "<span class='pill' style='--p:" + c + "' title='Model output'>" + lbl + " · p=" + prob.toFixed(3) + "</span>" +
+              "<span class='pill' style='--p:" + c + "' title='Highest emotion score'>Dominance: " + dom + "</span>" +
+            "</div>" +
+          "</header>" +
+          "<div class='cmp-text'>" + (p.text || "") + "</div>" +
+          "<div class='cmp-grids'>" +
+            "<div class='cmp-plot'><div class='cmp-sub'>Emotion distribution</div><div class='plot' id='emo_" + pid + "' style='height:170px;'></div></div>" +
+            "<div class='cmp-plot'><div class='cmp-sub'>Engagement (log)</div><div class='plot' id='eng_" + pid + "' style='height:170px;'></div></div>" +
+          "</div>" +
+          "<div class='cmp-actions'>" +
+            "<button class='btn' data-open='" + pid + "' type='button'>Open full analysis</button>" +
+            "<button class='btn' data-remove='" + pid + "' type='button'>Remove</button>" +
+          "</div>" +
+        "</article>"
+      );
+    }).join("");
+
+    // plots + handlers
+    cmpSelected.forEach(function (p, i) {
+      plotEmotionBar("emo_" + p.post_id, p, i);
+      plotEngagement("eng_" + p.post_id, p);
+    });
+    qsa("[data-open]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        window.location.href = "/?cascade_id=" + encodeURIComponent(b.dataset.open);
+      });
+    });
+    qsa("[data-remove]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var pid = b.dataset.remove;
+        cmpSelected = cmpSelected.filter(function (p) { return p.post_id !== pid; });
+        if (cmpActiveId === pid) cmpActiveId = cmpSelected[0] ? cmpSelected[0].post_id : null;
+        renderComparePanel();
+      });
+    });
+    qsa("[data-cmp-pid]").forEach(function (card) {
+      card.addEventListener("click", function (ev) {
+        var ctrl = ev.target && ev.target.closest && ev.target.closest("[data-open],[data-remove]");
+        if (ctrl) return;
+        cmpActiveId = card.getAttribute("data-cmp-pid");
+        renderComparePanel();
+      });
+    });
+  }
+
+  function addToCompare(postId) {
+    if (cmpSelected.some(function (p) { return p.post_id === postId; })) return;
+    if (cmpSelected.length >= 5) {
+      if (cmpSelectedEl) cmpSelectedEl.textContent = "Max 5 selected. Remove one to add another.";
+      return;
+    }
+    if (cmpSelectedEl) cmpSelectedEl.textContent = "Adding…";
+    fetchJson("/api/v1/compare/" + encodeURIComponent(postId))
+      .then(function (p) {
+        cmpSelected.push(p);
+        if (!cmpActiveId) cmpActiveId = p.post_id;
+        if (cmpQ) cmpQ.value = "";
+        if (cmpRes) cmpRes.innerHTML = "";
+        renderComparePanel();
+      })
+      .catch(function () {
+        if (cmpSelectedEl) cmpSelectedEl.textContent = "Failed to add post. Try again.";
+      });
+  }
+
+  function renderSearchResults(items) {
+    if (!cmpRes) return;
+    cmpRes.innerHTML = "";
+    items.forEach(function (it) {
+      var pid = it.source_id || it.post_id;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "sr-item";
+      b.dataset.pid = pid;
+      b.innerHTML = "<b>" + (it.probability.toFixed ? it.probability.toFixed(3) : it.probability) + "</b> · " + it.text;
+      b.title = "Click to select for comparison";
+      cmpRes.appendChild(b);
+    });
+  }
+
+  // Event delegation for compare selection (fixes click issues)
+  if (cmpRes) {
+    cmpRes.addEventListener("click", function (ev) {
+      var el = ev.target && ev.target.closest && ev.target.closest(".sr-item");
+      if (!el) return;
+      var pid = el.dataset.pid;
+      if (!pid) return;
+      addToCompare(pid);
+    });
+  }
+
+  function doCmpSearch() {
+    var v = (cmpQ && cmpQ.value || "").trim();
+    if (v.length < 2) { if (cmpRes) cmpRes.innerHTML = ""; return; }
+    fetchJson("/api/v1/search?q=" + encodeURIComponent(v) + "&limit=25")
+      .then(function (j) { renderSearchResults(j.results || []); })
+      .catch(function () { if (cmpRes) cmpRes.innerHTML = ""; });
+  }
+
+  if (cmpQ) {
+    cmpQ.addEventListener("input", function () {
+      clearTimeout(cmpTimer);
+      cmpTimer = setTimeout(doCmpSearch, 160);
+    });
+  }
+  if (cmpClear) cmpClear.addEventListener("click", function () { cmpSelected = []; cmpActiveId = null; renderComparePanel(); });
+  renderComparePanel();
+
+
+
+
+
+
+
+  // ── clustering dashboard ───────────────────────────────────────────────────
+  var clMode = qs("#cl-mode");
+  var clK = qs("#cl-k");
+  var clKVal = qs("#cl-k-val");
+  var clN = qs("#cl-n");
+  var clPlot = qs("#cl-plot");
+  var clSummary = qs("#cl-summary");
+  var clAvgEmo = qs("#cl-avg-emo");
+  var clAvgEng = qs("#cl-avg-eng");
+  var clState = { points: [], labels: [], coords: [], mode: "emotion", k: 4 };
+
+  function mean(arr) {
+    var s = 0;
+    for (var i = 0; i < arr.length; i++) s += arr[i];
+    return s / Math.max(arr.length, 1);
+  }
+  function std(arr, mu) {
+    var s = 0;
+    for (var i = 0; i < arr.length; i++) { var d = arr[i] - mu; s += d * d; }
+    return Math.sqrt(s / Math.max(arr.length, 1)) || 1;
+  }
+
+  function buildVectors(points, mode) {
+    var vecs = [];
+    for (var i = 0; i < points.length; i++) {
+      var p = points[i];
+      if (mode === "emotion") {
+        vecs.push([
+          (p.emotion && p.emotion.anger) || 0,
+          (p.emotion && p.emotion.fear) || 0,
+          (p.emotion && p.emotion.joy) || 0,
+          (p.emotion && p.emotion.sadness) || 0,
+          (p.emotion && p.emotion.surprise) || 0,
+          (p.emotion && p.emotion.disgust) || 0,
+        ]);
+      } else {
+        var e = p.engagement || {};
+        vecs.push([
+          Math.log1p(e.views || 0),
+          Math.log1p(e.likes || 0),
+          Math.log1p(e.replies || 0),
+          Math.log1p(e.retweets || 0),
+        ]);
+      }
+    }
+    var d = vecs[0] ? vecs[0].length : 0;
+    for (var j = 0; j < d; j++) {
+      var col = vecs.map(function (v) { return v[j]; });
+      var mu = mean(col);
+      var sd = std(col, mu);
+      for (var i2 = 0; i2 < vecs.length; i2++) vecs[i2][j] = (vecs[i2][j] - mu) / sd;
+    }
+    return vecs;
+  }
+
+  function dist2(a, b) {
+    var s = 0;
+    for (var i = 0; i < a.length; i++) { var d = a[i] - b[i]; s += d * d; }
+    return s;
+  }
+
+  function kmeans(vecs, k, iters) {
+    iters = iters || 18;
+    var n = vecs.length;
+    var d = vecs[0].length;
+    var cents = [];
+    for (var i = 0; i < k; i++) cents.push(vecs[Math.floor((i / k) * (n - 1))].slice());
+    var labels = new Array(n).fill(0);
+    for (var t = 0; t < iters; t++) {
+      for (var i2 = 0; i2 < n; i2++) {
+        var best = 0, bestV = Infinity;
+        for (var c = 0; c < k; c++) {
+          var v = dist2(vecs[i2], cents[c]);
+          if (v < bestV) { bestV = v; best = c; }
+        }
+        labels[i2] = best;
+      }
+      var sums = new Array(k);
+      var cnt = new Array(k).fill(0);
+      for (var c2 = 0; c2 < k; c2++) sums[c2] = new Array(d).fill(0);
+      for (var i3 = 0; i3 < n; i3++) {
+        var lab = labels[i3];
+        cnt[lab] += 1;
+        for (var j = 0; j < d; j++) sums[lab][j] += vecs[i3][j];
+      }
+      for (var c3 = 0; c3 < k; c3++) {
+        if (!cnt[c3]) continue;
+        for (var j2 = 0; j2 < d; j2++) cents[c3][j2] = sums[c3][j2] / cnt[c3];
+      }
+    }
+    return labels;
+  }
+
+  function pca2(vecs) {
+    var n = vecs.length;
+    var d = vecs[0].length;
+    var cov = new Array(d);
+    for (var i = 0; i < d; i++) cov[i] = new Array(d).fill(0);
+    for (var r = 0; r < n; r++) {
+      var v = vecs[r];
+      for (var i2 = 0; i2 < d; i2++) for (var j = 0; j < d; j++) cov[i2][j] += v[i2] * v[j];
+    }
+    for (var i3 = 0; i3 < d; i3++) for (var j2 = 0; j2 < d; j2++) cov[i3][j2] /= Math.max(n - 1, 1);
+
+    function matVec(M, x) {
+      var y = new Array(x.length).fill(0);
+      for (var i = 0; i < M.length; i++) {
+        var s = 0;
+        for (var j = 0; j < x.length; j++) s += M[i][j] * x[j];
+        y[i] = s;
+      }
+      return y;
+    }
+    function norm(x) { return Math.sqrt(x.reduce(function (a, b) { return a + b * b; }, 0)) || 1; }
+    function scale(x, s) { return x.map(function (v) { return v * s; }); }
+    function dot(a, b) { var s=0; for (var i=0;i<a.length;i++) s+=a[i]*b[i]; return s; }
+
+    function powerIter(M, steps) {
+      steps = steps || 30;
+      var x = new Array(d).fill(0).map(function (_, i) { return (i % 2 ? 0.5 : 1); });
+      for (var t = 0; t < steps; t++) {
+        var y = matVec(M, x);
+        x = scale(y, 1 / norm(y));
+      }
+      return x;
+    }
+
+    var v1 = powerIter(cov, 35);
+    var lambda1 = dot(v1, matVec(cov, v1));
+    var def = cov.map(function (row, i) {
+      return row.map(function (val, j) { return val - lambda1 * v1[i] * v1[j]; });
+    });
+    var v2 = powerIter(def, 35);
+
+    var xs = [], ys = [];
+    for (var r2 = 0; r2 < n; r2++) {
+      xs.push(dot(vecs[r2], v1));
+      ys.push(dot(vecs[r2], v2));
+    }
+    return { x: xs, y: ys };
+  }
+
+  function clusterName(avgEmo, avgEng) {
+    var emoPairs = Object.keys(avgEmo).map(function (k) { return [k, avgEmo[k]]; });
+    emoPairs.sort(function (a, b) { return b[1] - a[1]; });
+    var top = emoPairs[0] ? emoPairs[0][0] : "mixed";
+    var eng = (avgEng.total || 0);
+    return "High " + top + ", " + (eng > 200 ? "high engagement" : "low engagement");
+  }
+
+  function renderClusterStats(clusterId) {
+    var pts = [];
+    for (var i = 0; i < clState.points.length; i++) if (clState.labels[i] === clusterId) pts.push(clState.points[i]);
+    if (!pts.length) return;
+    var avgE = { anger:0, fear:0, joy:0, sadness:0, surprise:0, disgust:0 };
+    var avgG = { views:0, likes:0, replies:0, retweets:0, total:0 };
+    for (var i2 = 0; i2 < pts.length; i2++) {
+      var p = pts[i2];
+      var e = p.emotion || {};
+      avgE.anger += e.anger||0; avgE.fear += e.fear||0; avgE.joy += e.joy||0;
+      avgE.sadness += e.sadness||0; avgE.surprise += e.surprise||0; avgE.disgust += e.disgust||0;
+      var g = p.engagement || {};
+      avgG.views += g.views||0; avgG.likes += g.likes||0; avgG.replies += g.replies||0; avgG.retweets += g.retweets||0; avgG.total += g.total||0;
+    }
+    Object.keys(avgE).forEach(function (k) { avgE[k] /= pts.length; });
+    Object.keys(avgG).forEach(function (k) { avgG[k] /= pts.length; });
+    if (clSummary) {
+      clSummary.innerHTML =
+        "<b>Cluster " + (clusterId + 1) + "</b><br>" +
+        "Size: " + pts.length.toLocaleString() + "<br>" +
+        "Suggestion: " + clusterName(avgE, avgG);
+    }
+    if (clAvgEmo) {
+      var tr1 = { type:"bar", x:Object.keys(avgE), y:Object.keys(avgE).map(function (k){return avgE[k];}),
+        marker:{ color:Object.keys(avgE).map(function (k){return EMO_COLS[k];}), opacity:0.9 },
+        hovertemplate:"<b>%{x}</b>: %{y:.3f}<extra></extra>" };
+      Plotly.react(clAvgEmo, [tr1], { margin:{l:36,r:10,t:10,b:36}, yaxis:{range:[0,1],gridcolor:"#f1f5f9"}, paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"#fafafa" }, {displayModeBar:false,responsive:true});
+    }
+    if (clAvgEng) {
+      var tr2 = { type:"bar", x:["views","likes","replies","retweets"], y:[avgG.views,avgG.likes,avgG.replies,avgG.retweets].map(function(v){return Math.log1p(v);}),
+        customdata:[avgG.views,avgG.likes,avgG.replies,avgG.retweets],
+        marker:{ color:"#0ea5e9", opacity:0.85 },
+        hovertemplate:"<b>%{x}</b>: %{customdata:,.0f}<extra></extra>" };
+      Plotly.react(clAvgEng, [tr2], { margin:{l:36,r:10,t:10,b:36}, paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"#fafafa", yaxis:{gridcolor:"#f1f5f9"} }, {displayModeBar:false,responsive:true});
+    }
+  }
+
+  function runClustering() {
+    if (!clPlot) return;
+    var mode = (clMode && clMode.value) || "emotion";
+    var k = parseInt((clK && clK.value) || "4", 10);
+    var n = parseInt((clN && clN.value) || "900", 10);
+    if (clSummary) clSummary.textContent = "Loading sample…";
+    fetchJson("/api/v1/scatter?limit=" + n + "&seed=" + String(Math.floor(Math.random() * 100000)))
+      .then(function (j) {
+        clState.points = j.points || [];
+        clState.mode = mode;
+        clState.k = k;
+        var vecs = buildVectors(clState.points, mode);
+        clState.labels = kmeans(vecs, k, 16);
+        var xy = pca2(vecs);
+        clState.coords = xy;
+
+        var colors = ["#4f46e5","#0d9488","#db2777","#ea580c","#7c3aed","#0369a1","#16a34a","#64748b"];
+        var trace = {
+          type:"scattergl",
+          mode:"markers",
+          x: xy.x,
+          y: xy.y,
+          customdata: clState.points.map(function (p, i) { return { pid: p.post_id, c: clState.labels[i], txt: p.text_preview, prob: p.probability, claim: p.claim_type }; }),
+          text: clState.points.map(function (p) { return p.text_preview || ""; }),
+          marker: {
+            size: clState.points.map(function (p) { var tot = (p.engagement && p.engagement.total)||0; return 6 + Math.min(16, Math.sqrt(Math.log1p(tot))*4); }),
+            color: clState.labels.map(function (c) { return colors[c % colors.length]; }),
+            opacity: 0.78,
+          },
+          hovertemplate: "<b>%{text}</b><br>cluster=%{customdata.c}<br>p=%{customdata.prob:.3f}<br>%{customdata.claim}<extra></extra>",
+        };
+        Plotly.newPlot(clPlot, [trace], {
+          margin:{l:40,r:10,t:10,b:40},
+          xaxis:{title:"PC1", gridcolor:"#e2e8f0", zeroline:false},
+          yaxis:{title:"PC2", gridcolor:"#f1f5f9", zeroline:false},
+          paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"#fafafa",
+        }, {displayModeBar:true,responsive:true,scrollZoom:false,modeBarButtonsToRemove:["zoom2d","zoomIn2d","zoomOut2d","autoScale2d","resetScale2d"]})
+        .then(function () { setTimeout(function () { Plotly.Plots.resize(clPlot); }, 80); });
+        bindPlotHover(clPlot, function (p) {
+          var cd = p.customdata || {};
+          return {
+            postId: cd.pid || "",
+            title: "Cluster point",
+            preview: cd.txt || p.text || ""
+          };
+        });
+
+        if (clSummary) clSummary.textContent = "Click a point to view its cluster.";
+        clPlot.on("plotly_click", function (ev) {
+          var cd = ev && ev.points && ev.points[0] && ev.points[0].customdata;
+          if (!cd) return;
+          renderClusterStats(cd.c);
+        });
+      })
+      .catch(function () {
+        if (clSummary) clSummary.textContent = "Failed to cluster. Try again.";
+      });
+  }
+
+  if (clMode) clMode.addEventListener("change", runClustering);
+  if (clK) clK.addEventListener("input", function () {
+    if (clKVal) clKVal.textContent = clK.value;
+    runClustering();
+  });
+  if (clN) {
+    clN.addEventListener("change", runClustering);
+    clN.addEventListener("input", runClustering);
+  }
+
+  // ── Anomaly Threshold Laboratory ──────────────────────────────────────────
+  var atlData       = null;
+  var atlHistData   = {};
+  var atlPlotInited = false;
+  var atlRafId      = null;
+
+  var atlPlotEl   = qs("#atl-plot");
+  var atlMetricsEl= qs("#atl-metrics");
+  var atlListEl   = qs("#atl-list");
+  var atlListCount= qs("#atl-list-count");
+  var atlStatusEl = qs("#atl-status");
+
+  // Signal config: {el, lbl, key, log, fmt}
+  var ATL_SIGS = [
+    { id:"atl-prob",      valId:"atl-prob-val",      histId:"atl-hist-prob",      key:"probability", log:false,
+      fmt: function(v){ return "≥ " + parseFloat(v).toFixed(2); } },
+    { id:"atl-anger",     valId:"atl-anger-val",     histId:"atl-hist-anger",     key:"anger",       log:false,
+      fmt: function(v){ return "≥ " + parseFloat(v).toFixed(2); } },
+    { id:"atl-fear",      valId:"atl-fear-val",      histId:"atl-hist-fear",      key:"fear",        log:false,
+      fmt: function(v){ return "≥ " + parseFloat(v).toFixed(2); } },
+    { id:"atl-retweets",  valId:"atl-retweets-val",  histId:"atl-hist-retweets",  key:"retweets",    log:true,
+      fmt: function(v){ return "≥ " + parseInt(v).toLocaleString(); } },
+    { id:"atl-followers", valId:"atl-followers-val", histId:"atl-hist-followers", key:"followers",   log:true,
+      fmt: function(v){ return "≥ " + parseInt(v).toLocaleString(); } },
+  ];
+  // Attach DOM refs
+  ATL_SIGS.forEach(function(s) {
+    s.el   = qs("#" + s.id);
+    s.lbl  = qs("#" + s.valId);
+    s.hist = qs("#" + s.histId);
+  });
+
+  // ── histogram helpers ──────────────────────────────────────────────────────
+  function atlBuildHist(values, useLog) {
+    var BINS = 28;
+    if (!values.length) return null;
+    var logV = [];
+    for (var i = 0; i < values.length; i++) {
+      logV.push(useLog ? Math.log1p(Math.max(values[i], 0)) : values[i]);
+    }
+    var mn = logV[0], mx = logV[0];
+    for (var i = 1; i < logV.length; i++) {
+      if (logV[i] < mn) mn = logV[i];
+      if (logV[i] > mx) mx = logV[i];
+    }
+    if (mn === mx) mx = mn + (useLog ? 0.01 : 0.0001);
+    var range = mx - mn;
+    var bins = new Array(BINS).fill(0);
+    for (var i = 0; i < logV.length; i++) {
+      var b = Math.min(BINS - 1, Math.floor(((logV[i] - mn) / range) * BINS));
+      bins[b]++;
+    }
+    var mxB = 0;
+    for (var i = 0; i < BINS; i++) if (bins[i] > mxB) mxB = bins[i];
+    return { bins:bins, mxB:Math.max(mxB,1), logMin:mn, logMax:mx, range:range, useLog:useLog, BINS:BINS };
+  }
+
+  function atlDrawHist(el, hist, threshold) {
+    if (!el || !hist) return;
+    var tLog = hist.useLog ? Math.log1p(Math.max(threshold, 0)) : threshold;
+    var tBin = hist.range > 0 ? Math.floor(((tLog - hist.logMin) / hist.range) * hist.BINS) : 0;
+    var spans = el.querySelectorAll("span");
+    if (spans.length !== hist.BINS) {
+      var H = 20, html = "";
+      for (var i = 0; i < hist.BINS; i++) {
+        var h = Math.max(1, Math.round((hist.bins[i] / hist.mxB) * H));
+        var above = i >= tBin;
+        html += "<span style=\"display:inline-block;width:" + (100/hist.BINS).toFixed(2) + "%;height:" + h +
+                "px;background:" + (above ? "#7c3aed" : "#e2e8f0") +
+                ";vertical-align:bottom;border-radius:1px 1px 0 0;margin-right:0.3px;\"></span>";
+      }
+      el.innerHTML = html;
+    } else {
+      for (var i = 0; i < spans.length; i++) {
+        spans[i].style.background = i >= tBin ? "#7c3aed" : "#e2e8f0";
+      }
+    }
+  }
+
+  // ── main render ───────────────────────────────────────────────────────────
+  function atlRender() {
+    if (!atlData) return;
+
+    // Read thresholds & update labels + histograms
+    var thresh = {};
+    ATL_SIGS.forEach(function(s) {
+      if (!s.el) return;
+      thresh[s.key] = s.log ? parseInt(s.el.value, 10) : parseFloat(s.el.value);
+      if (s.lbl) s.lbl.textContent = s.fmt(s.el.value);
+      atlDrawHist(s.hist, atlHistData[s.key], thresh[s.key]);
+    });
+
+    // Partition
+    var flagged = [], notFlagged = [];
+    var totalMisinfo = 0;
+    for (var i = 0; i < atlData.length; i++) {
+      var p = atlData[i];
+      if (p.label === 1) totalMisinfo++;
+      var ok = (
+        p.probability >= thresh.probability &&
+        p.anger       >= thresh.anger       &&
+        p.fear        >= thresh.fear        &&
+        p.retweets    >= thresh.retweets    &&
+        p.followers   >= thresh.followers
+      );
+      (ok ? flagged : notFlagged).push(p);
+    }
+
+    // Metrics
+    var tp = 0;
+    for (var j = 0; j < flagged.length; j++) if (flagged[j].label === 1) tp++;
+    var fp        = flagged.length - tp;
+    var precision = flagged.length  > 0 ? tp / flagged.length  : null;
+    var recall    = totalMisinfo    > 0 ? tp / totalMisinfo    : null;
+    var f1 = (precision !== null && recall !== null && (precision + recall) > 0)
+             ? (2 * precision * recall / (precision + recall)) : null;
+
+    var pStr = precision !== null ? (precision * 100).toFixed(1) + "%" : "—";
+    var rStr = recall    !== null ? (recall    * 100).toFixed(1) + "%" : "—";
+    var fStr = f1        !== null ? f1.toFixed(3) : "—";
+    if (atlMetricsEl) {
+      atlMetricsEl.innerHTML =
+        "<div class=\"atl-metric\"><span class=\"atl-metric-val\" style=\"color:#6d28d9;\">" + flagged.length.toLocaleString() + "</span>" +
+          "<span class=\"atl-metric-lbl\">Flagged</span>" +
+          "<span class=\"atl-metric-sub\">of " + atlData.length.toLocaleString() + " posts</span></div>" +
+        "<div class=\"atl-metric\"><span class=\"atl-metric-val\" style=\"color:#dc2626;\">" + pStr + "</span>" +
+          "<span class=\"atl-metric-lbl\">Precision</span>" +
+          "<span class=\"atl-metric-sub\">flagged that are mis.</span></div>" +
+        "<div class=\"atl-metric\"><span class=\"atl-metric-val\" style=\"color:#0284c7;\">" + rStr + "</span>" +
+          "<span class=\"atl-metric-lbl\">Recall</span>" +
+          "<span class=\"atl-metric-sub\">mis. that are flagged</span></div>" +
+        "<div class=\"atl-metric\"><span class=\"atl-metric-val\" style=\"color:#0d9488;\">" + fStr + "</span>" +
+          "<span class=\"atl-metric-lbl\">F1 score</span>" +
+          "<span class=\"atl-metric-sub\">harmonic mean P &amp; R</span></div>";
+    }
+
+    // Status bar
+    if (atlStatusEl) {
+      atlStatusEl.style.display = "flex";
+      atlStatusEl.innerHTML =
+        "<span class=\"atl-status-pill atl-status-pill-flagged\">" + flagged.length + " flagged</span>" +
+        "<span class=\"atl-status-pill atl-status-pill-tp\">" + tp + " confirmed mis.</span>" +
+        "<span class=\"atl-status-pill atl-status-pill-fp\">" + fp + " credible posts</span>";
+    }
+
+    // Scatter plot
+    var BG_CAP = 2800;
+    var bg = notFlagged.length > BG_CAP
+      ? (function(arr, n) {
+          var step = Math.max(1, Math.floor(arr.length / n));
+          var out = [];
+          for (var k = 0; k < arr.length && out.length < n; k += step) out.push(arr[k]);
+          return out;
+        })(notFlagged, BG_CAP)
+      : notFlagged;
+
+    var trBg = {
+      type: "scattergl", mode: "markers", name: "Other",
+      x: bg.map(function(p) { return p.probability; }),
+      y: bg.map(function(p) { return Math.log1p(p.views || 0); }),
+      text: bg.map(function(p) { return (p.text || "").slice(0, 70); }),
+      customdata: bg.map(function(p) { return p.views; }),
+      marker: { size: 4, color: "rgba(148,163,184,0.28)", symbol: "circle" },
+      hovertemplate: "%{text}<br>p=%{x:.3f} · views=%{customdata:,}<extra>Other</extra>",
+      showlegend: false,
+    };
+
+    var fcols = flagged.map(function(p) { return p.label === 1 ? "#dc2626" : "#f97316"; });
+    var ftext = flagged.map(function(p) { return (p.text || "").slice(0, 70); });
+    var fcd   = flagged.map(function(p) { return [p.views, p.label === 1 ? "⚠ Misinformation" : "Credible", p.claim_type || ""]; });
+    var trFlagged = {
+      type: "scattergl", mode: "markers", name: "Flagged",
+      x: flagged.map(function(p) { return p.probability; }),
+      y: flagged.map(function(p) { return Math.log1p(p.views || 0); }),
+      text: ftext, customdata: fcd,
+      marker: { size: 8, color: fcols, opacity: 0.88, line: { color: "rgba(255,255,255,0.55)", width: 0.8 } },
+      hovertemplate: "<b>%{text}</b><br>p=%{x:.3f} · views=%{customdata[0]:,}<br>%{customdata[2]}<br>%{customdata[1]}<extra>Flagged</extra>",
+      showlegend: false,
+    };
+
+    var layout = {
+      margin: { l:52, r:12, t:16, b:50 },
+      xaxis: {
+        title: { text: "Probability score", font:{size:11} },
+        range: [-0.02, 1.02],
+        gridcolor: "#f1f5f9",
+        tickfont: { size:10 },
+      },
+      yaxis: {
+        title: { text: "log(Views + 1)", font:{size:11} },
+        gridcolor: "#f1f5f9",
+        tickfont: { size:10 },
+      },
+      paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "#fafafa",
+      showlegend: false,
+      shapes: [{
+        type: "line",
+        x0: thresh.probability, x1: thresh.probability, y0: 0, y1: 1,
+        xref: "x", yref: "paper",
+        line: { color: "#7c3aed", width: 1.4, dash: "dash" },
+      }],
+      annotations: [{
+        x: thresh.probability, y: 1, xref: "x", yref: "paper",
+        text: "p≥" + thresh.probability.toFixed(2),
+        showarrow: false, yanchor: "bottom",
+        font: { size: 9, color: "#7c3aed" },
+        bgcolor: "rgba(237,233,254,0.85)", borderpad: 2,
+      }],
+    };
+
+    if (!atlPlotInited) {
+      Plotly.newPlot(atlPlotEl, [trBg, trFlagged], layout,
+        { displayModeBar: false, responsive: true, scrollZoom: false });
+      atlPlotInited = true;
+      // Click handler: navigate to the post
+      atlPlotEl.on("plotly_click", function(ev) {
+        var pt = ev && ev.points && ev.points[0];
+        if (!pt || pt.data.name !== "Flagged") return;
+        var idx = pt.pointIndex;
+        var p = flagged[idx];
+        if (p && p.post_id) window.location.href = "/?cascade_id=" + encodeURIComponent(p.post_id);
+      });
+    } else {
+      Plotly.react(atlPlotEl, [trBg, trFlagged], layout);
+    }
+
+    // Ranked list
+    var top = flagged.slice().sort(function(a, b) { return b.probability - a.probability; }).slice(0, 15);
+    if (atlListCount) atlListCount.textContent = "— " + flagged.length + " posts";
+    if (atlListEl) {
+      if (!top.length) {
+        atlListEl.innerHTML = "<p class=\"atl-empty\">No posts cross all five thresholds.</p>";
+      } else {
+        atlListEl.innerHTML = top.map(function(p) {
+          var mis = p.label === 1;
+          return "<div class=\"atl-list-item\" data-pid=\"" + (p.post_id || "") + "\">" +
+            "<div class=\"atl-list-row\">" +
+              "<span class=\"atl-prob-badge " + (mis ? "atl-prob-mis" : "atl-prob-ok") + "\">" + p.probability.toFixed(3) + "</span>" +
+              "<span class=\"atl-claim-tag\">" + escHtml(p.claim_type || "—") + "</span>" +
+            "</div>" +
+            "<div class=\"atl-list-text\">" + escHtml((p.text || "").slice(0, 90)) + "</div>" +
+            "</div>";
+        }).join("");
+        atlListEl.querySelectorAll(".atl-list-item").forEach(function(el) {
+          el.addEventListener("click", function() {
+            var pid = el.dataset.pid;
+            if (pid) window.location.href = "/?cascade_id=" + encodeURIComponent(pid);
+          });
+        });
+      }
+    }
+  }
+
+  function atlOnInput() {
+    if (atlRafId) cancelAnimationFrame(atlRafId);
+    atlRafId = requestAnimationFrame(function() {
+      // Update value labels immediately for snappy feel
+      ATL_SIGS.forEach(function(s) {
+        if (s.el && s.lbl) s.lbl.textContent = s.fmt(s.el.value);
+      });
+      atlRender();
+    });
+  }
+
+  function atlMaybeInit() {
+    if (atlData !== null) return;
+    atlData = [];   // sentinel: loading started
+    ATL_SIGS.forEach(function(s) {
+      if (s.el && s.lbl) s.lbl.textContent = s.fmt(s.el.value);
+    });
+    if (atlMetricsEl) atlMetricsEl.querySelectorAll(".atl-metric-sub").forEach(function(el) {
+      el.textContent = "loading…";
+    });
+    fetchJson("/api/v1/anomaly-data")
+      .then(function(j) {
+        atlData = j.posts || [];
+
+        // Compute data-driven slider max values (95th percentile to avoid outliers)
+        var rtVals = [], folVals = [];
+        for (var i = 0; i < atlData.length; i++) {
+          if (atlData[i].retweets > 0)  rtVals.push(atlData[i].retweets);
+          if (atlData[i].followers > 0) folVals.push(atlData[i].followers);
+        }
+        rtVals.sort(function(a,b){ return a-b; });
+        folVals.sort(function(a,b){ return a-b; });
+        function p95(arr) { if (!arr.length) return 1000; return arr[Math.min(arr.length-1, Math.floor(arr.length*0.95))]; }
+        var rtMax  = Math.max(p95(rtVals),  10);
+        var folMax = Math.max(p95(folVals), 1000);
+
+        var rtEl = qs("#atl-retweets"), folEl = qs("#atl-followers");
+        if (rtEl) {
+          rtEl.max  = rtMax;
+          rtEl.step = Math.max(1, Math.floor(rtMax / 200));
+        }
+        if (folEl) {
+          folEl.max  = folMax;
+          folEl.step = Math.max(1, Math.floor(folMax / 200));
+        }
+
+        // Build histograms
+        atlHistData.probability = atlBuildHist(atlData.map(function(p){ return p.probability; }), false);
+        atlHistData.anger       = atlBuildHist(atlData.map(function(p){ return p.anger;       }), false);
+        atlHistData.fear        = atlBuildHist(atlData.map(function(p){ return p.fear;        }), false);
+        atlHistData.retweets    = atlBuildHist(atlData.map(function(p){ return p.retweets;    }), true);
+        atlHistData.followers   = atlBuildHist(atlData.map(function(p){ return p.followers;   }), true);
+
+        atlRender();
+      })
+      .catch(function() {
+        atlData = null;  // allow retry
+        if (atlListEl) atlListEl.innerHTML = "<p class=\"atl-empty\">Failed to load dataset. Try switching tabs.</p>";
+      });
+  }
+
+  // Bind sliders
+  ATL_SIGS.forEach(function(s) {
+    if (s.el) s.el.addEventListener("input", atlOnInput);
+  });
+
+  // ── end Anomaly Threshold Laboratory ──────────────────────────────────────
+
+  fetchJson("/api/v1/meta")
+    .then(function (meta) {
+      var emotions = (meta && meta.emotions) || [];
+      var claimTypes = (meta && meta.claim_types) || [];
+      setEmotionOptions(bhEmotion, emotions, true);
+      setEmotionOptions(bmEmotion, emotions, true);
+      setClaimTypeOptions(ctClaims, claimTypes);
+      ctState.claimTypes = claimTypes.slice();
+      if (bhEmotion && bhState.points && bhState.points.length) renderBehavior();
+    })
+    .catch(function () {
+      // Keep static fallback options already in markup.
+    });
+
+})();
+  </script>
+
+  <!-- 2024 US Election Map -->
+  <script>
+(function () {
+  "use strict";
+
+  var emInited  = false;
+  var emLoading = false;
+
+  var GEOJSON_URL = "https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json";
+
+  function emSet(id, val) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = val;
+  }
+
+  function emStatus(msg) {
+    var el = document.getElementById("em-status");
+    if (el) {
+      el.style.display = msg ? "" : "none";
+      el.textContent   = msg || "";
+    }
+  }
+
+  function emRenderMap(counties, geojson) {
+    var plotEl = document.getElementById("election-map-plot");
+    if (!plotEl || typeof Plotly === "undefined") return;
+
+    var fips   = counties.map(function (c) { return c.fips; });
+    var margin = counties.map(function (c) { return c.margin; });
+
+    var hover = counties.map(function (c) {
+      var winColor = (c.winner_2024 === "Trump") ? "#b91c1c" : "#1e56a0";
+      var mSign    = (c.margin >= 0) ? "+" : "";
+      return (
+        "<b>" + (c.county || "") + ", " + (c.state_abbr || "") + "</b>" +
+        "<br>Winner: <b style='color:" + winColor + "'>" + (c.winner_2024 || "—") + "</b>" +
+        "<br>Trump:&nbsp;&nbsp;" + (c.pct_trump  || 0).toFixed(1) + "%" +
+        " · " + (c.votes_trump  || 0).toLocaleString() + " votes" +
+        "<br>Harris: " + (c.pct_harris || 0).toFixed(1) + "%" +
+        " · " + (c.votes_harris || 0).toLocaleString() + " votes" +
+        "<br>Margin: " + mSign + (c.margin || 0).toFixed(1) + " pp" +
+        "<br>Total:&nbsp;&nbsp;" + (c.votes_tot || 0).toLocaleString() + " votes"
+      );
+    });
+
+    var trace = {
+      type: "choropleth",
+      geojson: geojson,
+      locations: fips,
+      z: margin,
+      locationmode: "geojson-id",
+      zmin: -80,
+      zmax:  80,
+      zmid:   0,
+      colorscale: [
+        [0.00, "#1a3a6b"],
+        [0.15, "#1e56a0"],
+        [0.30, "#4b90cc"],
+        [0.42, "#9dc4e3"],
+        [0.50, "#f7f7f7"],
+        [0.58, "#f5b8a0"],
+        [0.70, "#d85050"],
+        [0.85, "#b91c1c"],
+        [1.00, "#7f1111"],
+      ],
+      marker: {
+        line: { color: "rgba(255,255,255,0.55)", width: 0.35 },
+      },
+      customdata: hover,
+      hovertemplate: "%{customdata}<extra></extra>",
+      colorbar: {
+        title: {
+          text:  "Margin (pp)",
+          font:  { size: 11, color: "#334155" },
+          side:  "right",
+        },
+        tickvals:     [-80, -40, 0, 40, 80],
+        ticktext:     ["-80", "-40", "0", "+40", "+80"],
+        tickfont:     { size: 10, color: "#475569" },
+        thickness:    12,
+        len:          0.82,
+        x:            1.01,
+        xanchor:      "left",
+        bgcolor:      "rgba(255,255,255,0)",
+        outlinecolor: "rgba(0,0,0,0)",
+        bordercolor:  "rgba(0,0,0,0)",
+      },
+      showscale: true,
+    };
+
+    var layout = {
+      geo: {
+        scope:          "usa",
+        bgcolor:        "#ffffff",
+        showlakes:      false,
+        showland:       false,
+        showcoastlines: false,
+        showframe:      false,
+        projection:     { type: "albers usa" },
+        subunitcolor:   "rgba(148,163,184,0.25)",
+        subunitwidth:   0.4,
+      },
+      paper_bgcolor: "#ffffff",
+      plot_bgcolor:  "#ffffff",
+      margin: { l: 0, r: 60, t: 6, b: 6 },
+      height: 500,
+      font: {
+        family: "'DM Sans','Segoe UI',system-ui,sans-serif",
+        size: 11,
+        color: "#334155",
+      },
+      hoverlabel: {
+        bgcolor:     "#1e293b",
+        font:        { size: 12, color: "#f1f5f9", family: "'DM Sans','Segoe UI',system-ui,sans-serif" },
+        bordercolor: "rgba(148,163,184,0.4)",
+        align:       "left",
+      },
+    };
+
+    Plotly.newPlot(plotEl, [trace], layout, {
+      displayModeBar: false,
+      responsive:     true,
+      scrollZoom:     false,
+    }).then(function () {
+      setTimeout(function () { Plotly.Plots.resize(plotEl); }, 80);
+    });
+  }
+
+  function emMaybeInit() {
+    if (emInited || emLoading) return;
+    emLoading = true;
+    emStatus("Loading county results...");
+
+    fetch("/api/v1/election/2024/county-data")
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        var s = data.summary || {};
+        emSet("em-trump-ct",   (s.trump_counties  || 0).toLocaleString());
+        emSet("em-harris-ct",  (s.harris_counties || 0).toLocaleString());
+        emSet("em-total-ct",   (s.total_counties  || 0).toLocaleString());
+        emSet("em-trump-pct",  (s.pct_trump  || 0).toFixed(1) + "%");
+        emSet("em-harris-pct", (s.pct_harris || 0).toFixed(1) + "%");
+
+        emStatus("Loading county boundaries...");
+
+        return fetch(GEOJSON_URL)
+          .then(function (r) {
+            if (!r.ok) throw new Error("GeoJSON fetch failed: HTTP " + r.status);
+            return r.json();
+          })
+          .then(function (geojson) {
+            emRenderMap(data.counties || [], geojson);
+            emStatus("");
+            emInited  = true;
+            emLoading = false;
+          });
+      })
+      .catch(function (err) {
+        emLoading = false;
+        emStatus("Could not load map - check network connection. (" + (err && err.message || "unknown error") + ")");
+      });
+  }
+
+  setTimeout(emMaybeInit, 0);
+})();
+  </script>
+
+
+  <!-- Open Signal Explorer -->
+  <script>
+(function () {
+  "use strict";
+
+  /* ── constants ─────────────────────────────────────────────────────────── */
+  var NUMERIC_FIELDS = [
+    { key: "probability",  label: "Probability"  },
+    { key: "emo_anger",    label: "Anger"        },
+    { key: "emo_fear",     label: "Fear"         },
+    { key: "emo_joy",      label: "Joy"          },
+    { key: "emo_sadness",  label: "Sadness"      },
+    { key: "emo_surprise", label: "Surprise"     },
+    { key: "emo_disgust",  label: "Disgust"      },
+    { key: "emo_neutral",  label: "Neutral"      },
+    { key: "views",        label: "Views"        },
+    { key: "retweets",     label: "Retweets"     },
+    { key: "replies",      label: "Replies"      },
+    { key: "likeCount",    label: "Likes"        },
+    { key: "quoteCount",   label: "Quotes"       },
+    { key: "eai",          label: "Emotion Intensity" },
+    { key: "evi",          label: "Emotion Spread"    },
+  ];
+  var COLOR_FIELDS = [
+    { key: "label",            label: "Label" },
+    { key: "dominant_emotion", label: "Dominant Emotion" },
+    { key: "claim_type",       label: "Claim Type" },
+  ];
+  var COLOR_MAP = {
+    "Credible": "#15803d", "Misinformation": "#dc2626",
+    "anger": "#dc2626", "fear": "#7c3aed", "joy": "#f59e0b",
+    "sadness": "#3b82f6", "surprise": "#ec4899", "disgust": "#84cc16",
+    "neutral": "#94a3b8",
+  };
+  var PLOTLY_CFG = { responsive: true, displaylogo: false,
+    modeBarButtonsToRemove: ["select2d"],
+    modeBarButtonsToAdd: ["lasso2d"] };
+
+  /* ── state ──────────────────────────────────────────────────────────────── */
+  var currentData = null;
+  var clustersOn  = false;
+  var currentK    = 4;
+
+  /* ── element refs ───────────────────────────────────────────────────────── */
+  function el(id) { return document.getElementById(id); }
+  var xSel     = el("ose-x");
+  var ySel     = el("ose-y");
+  var chart    = el("ose-chart");
+  var insight  = el("ose-insight");
+  var clusterSummary = el("ose-cluster-summary");
+  var selPanel = el("ose-selection-panel");
+  var kWrap    = el("ose-k-wrap");
+  var kSlider  = el("ose-k-slider");
+  var kVal     = el("ose-k-val");
+  var clusterBtn = el("ose-cluster-btn");
+
+  /* ── populate dropdowns ─────────────────────────────────────────────────── */
+  NUMERIC_FIELDS.forEach(function (f) {
+    [xSel, ySel].forEach(function (sel) {
+      var o = document.createElement("option");
+      o.value = f.key; o.textContent = f.label;
+      sel.appendChild(o);
+    });
+  });
+  if (ySel) ySel.value = "emo_anger";
+
+  /* ── axis recommendations ───────────────────────────────────────────────── */
+  function loadRecommendations() {
+    fetch("/api/v1/ose/recommendations")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var bar = el("ose-recs-bar");
+        if (!bar || !d.recommendations || !d.recommendations.length) return;
+        bar.innerHTML = "<b>Suggested axes:</b> ";
+        d.recommendations.forEach(function (rec) {
+          var sp = document.createElement("span");
+          sp.textContent = rec.label;
+          sp.title = "Separability: " + rec.sep;
+          sp.addEventListener("click", function () {
+            if (xSel) xSel.value = rec.field;
+            fetchScatter();
+          });
+          bar.appendChild(sp);
+        });
+      }).catch(function () {});
+  }
+
+  /* ── colour assignment ──────────────────────────────────────────────────── */
+  var _colorAssigned = {};
+  var _palette = ["#0284c7","#7c3aed","#f59e0b","#15803d","#dc2626","#ec4899",
+                  "#84cc16","#94a3b8","#0891b2","#ea580c","#6366f1","#059669"];
+
+  function colorFor(cat) {
+    if (COLOR_MAP[cat]) return COLOR_MAP[cat];
+    if (!_colorAssigned[cat]) {
+      var idx = Object.keys(_colorAssigned).length % _palette.length;
+      _colorAssigned[cat] = _palette[idx];
+    }
+    return _colorAssigned[cat];
+  }
+
+  /* ── build Plotly traces ────────────────────────────────────────────────── */
+  function buildTraces(data, clusterAssignments) {
+    if (clusterAssignments && clusterAssignments.length) {
+      return buildClusterTraces(data, clusterAssignments);
+    }
+    var groups = {};
+    data.color.forEach(function (c, i) {
+      if (!groups[c]) groups[c] = { x:[], y:[], text:[], idx:[] };
+      groups[c].x.push(data.x[i]);
+      groups[c].y.push(data.y[i]);
+      groups[c].text.push(data.text[i]);
+      groups[c].idx.push(i);
+    });
+    return Object.keys(groups).map(function (cat) {
+      var g = groups[cat];
+      return {
+        x: g.x, y: g.y,
+        type: "scattergl", mode: "markers",
+        name: cat,
+        text: g.text,
+        customdata: g.idx,
+        marker: { color: colorFor(cat), size: 4, opacity: 0.65,
+                  line: { width: 0 } },
+        hovertemplate: "<b>" + cat + "</b><br>" +
+          data.x_label + ": %{x}<br>" +
+          data.y_label + ": %{y}<br>%{text}<extra></extra>",
+      };
+    });
+  }
+
+  function buildClusterTraces(data, assignments) {
+    var CPAL = ["#0369a1","#15803d","#b45309","#7c3aed","#be123c","#0f766e"];
+    var k = 1 + assignments.reduce(function (m, a) { return Math.max(m, a); }, 0);
+    var groups = {};
+    for (var c = 0; c < k; c++) groups[c] = { x:[], y:[], text:[], idx:[] };
+    assignments.forEach(function (c, i) {
+      if (groups[c]) {
+        groups[c].x.push(data.x[i]);
+        groups[c].y.push(data.y[i]);
+        groups[c].text.push(data.text[i]);
+        groups[c].idx.push(i);
+      }
+    });
+    var traces = [];
+    for (var c2 = 0; c2 < k; c2++) {
+      var g = groups[c2];
+      var col = CPAL[c2 % CPAL.length];
+      traces.push({
+        x: g.x, y: g.y, type: "scattergl", mode: "markers",
+        name: "Cluster " + (c2 + 1),
+        text: g.text, customdata: g.idx,
+        marker: { color: col, size: 4.5, opacity: 0.6, line: { width: 0 } },
+        hovertemplate: "Cluster " + (c2+1) + "<br>" +
+          data.x_label + ": %{x}<br>" + data.y_label + ": %{y}<extra></extra>",
+      });
+    }
+    return traces;
+  }
+
+  /* ── draw scatter ───────────────────────────────────────────────────────── */
+  function drawScatter(data, clusterData) {
+    var assignments = clusterData ? clusterData.assignments : null;
+    var traces = buildTraces(data, assignments);
+
+    // Add centroid markers if clustering
+    if (clusterData && clusterData.centroids) {
+      var CPAL2 = ["#0369a1","#15803d","#b45309","#7c3aed","#be123c","#0f766e"];
+      clusterData.centroids.forEach(function (cen, i) {
+        traces.push({
+          x: [cen.cx], y: [cen.cy],
+          type: "scatter", mode: "markers",
+          showlegend: false,
+          marker: { symbol: "diamond", size: 14, color: CPAL2[i % CPAL2.length],
+                    line: { color: "#fff", width: 2 } },
+          hovertemplate: "Cluster " + (i+1) + " centroid<extra></extra>",
+        });
+      });
+    }
+
+    var layout = {
+      margin: { t: 36, b: 52, l: 62, r: 20 },
+      xaxis: { title: data.x_label, gridcolor: "#f1f5f9", zeroline: false },
+      yaxis: { title: data.y_label, gridcolor: "#f1f5f9", zeroline: false },
+      plot_bgcolor: "#f9fafb", paper_bgcolor: "#fff",
+      font: { family: "'Inter', system-ui, sans-serif", size: 12, color: "#374151" },
+      legend: { x: 1.01, y: 1, xanchor: "left", font: { size: 11 } },
+      hoverlabel: { bgcolor: "#0c172a", font: { color: "#fff", size: 12 } },
+      dragmode: "lasso",
+      height: 480,
+    };
+
+    Plotly.newPlot(chart, traces, layout, PLOTLY_CFG);
+
+    // Lasso selection handler
+    chart.on("plotly_selected", function (eventData) {
+      if (!eventData || !eventData.points || !eventData.points.length) return;
+      var indices = eventData.points.map(function (p) { return p.customdata; })
+                      .filter(function (v) { return v != null; });
+      if (!indices.length) return;
+      fetchSelection(indices, data.x, data.y, data.x_label, data.y_label);
+    });
+  }
+
+  /* ── fetch scatter ──────────────────────────────────────────────────────── */
+  function fetchScatter() {
+    var x = xSel ? xSel.value : "probability";
+    var y = ySel ? ySel.value : "emo_anger";
+    var c = "label";
+    insight.textContent = "Loading…";
+    insight.className = "ose-insight-bar loading";
+    clusterSummary.innerHTML = "";
+    selPanel.className = "ose-selection-panel";
+
+    var url = "/api/v1/ose/scatter?x=" + encodeURIComponent(x) +
+              "&y=" + encodeURIComponent(y) +
+              "&color=" + encodeURIComponent(c);
+
+    fetch(url)
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        currentData = data;
+        insight.textContent = data.insight || "";
+        insight.className = "ose-insight-bar";
+        if (clustersOn) {
+          fetchClusters(data);
+        } else {
+          drawScatter(data, null);
+        }
+      })
+      .catch(function (e) {
+        insight.textContent = "Error: " + e.message;
+        insight.className = "ose-insight-bar";
+      });
+  }
+
+  /* ── fetch clusters ─────────────────────────────────────────────────────── */
+  function fetchClusters(data) {
+    var x = xSel ? xSel.value : "probability";
+    var y = ySel ? ySel.value : "emo_anger";
+    fetch("/api/v1/ose/clusters", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x: x, y: y, k: currentK }),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (cd) {
+        // Align cd.assignments with currentData via re-using cd.x / cd.y
+        drawScatter(data, cd);
+        renderClusterSummaries(cd.summaries);
+      })
+      .catch(function () { drawScatter(data, null); });
+  }
+
+  /* ── render cluster summaries ───────────────────────────────────────────── */
+  function renderClusterSummaries(summaries) {
+    clusterSummary.innerHTML = "";
+    if (!summaries) return;
+    var CPAL = ["#0369a1","#15803d","#b45309","#7c3aed","#be123c","#0f766e"];
+    summaries.forEach(function (s, i) {
+      var div = document.createElement("div");
+      div.className = "ose-cluster-card";
+      div.style.borderLeftColor = CPAL[i % CPAL.length];
+      div.style.borderLeftWidth = "3px";
+      div.style.borderLeftStyle = "solid";
+      div.innerHTML = "<strong>Cluster " + (i+1) + " · " + s.count + " posts</strong>" + s.profile;
+      clusterSummary.appendChild(div);
+    });
+  }
+
+  /* ── fetch selection analysis ───────────────────────────────────────────── */
+  function fetchSelection(indices, all_x, all_y, x_lbl, y_lbl) {
+    var x = xSel ? xSel.value : "probability";
+    var y = ySel ? ySel.value : "emo_anger";
+    fetch("/api/v1/ose/selection", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ indices: indices, x: x, y: y,
+                             all_x: all_x, all_y: all_y }),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        selPanel.textContent = d.summary || "";
+        selPanel.className = "ose-selection-panel visible";
+      })
+      .catch(function () {});
+  }
+
+  /* ── cluster toggle ─────────────────────────────────────────────────────── */
+  clusterBtn.addEventListener("click", function () {
+    clustersOn = !clustersOn;
+    clusterBtn.className    = clustersOn ? "ose-btn ose-btn--on" : "ose-btn";
+    clusterBtn.textContent  = clustersOn ? "Clustering On"       : "Clustering Off";
+    clusterBtn.setAttribute("aria-pressed", String(clustersOn));
+    kWrap.style.display = clustersOn ? "flex" : "none";
+    if (currentData) {
+      if (clustersOn) fetchClusters(currentData);
+      else { drawScatter(currentData, null); clusterSummary.innerHTML = ""; }
+    }
+  });
+
+  kSlider.addEventListener("input", function () {
+    currentK = +kSlider.value;
+    kVal.textContent = currentK;
+    if (clustersOn && currentData) fetchClusters(currentData);
+  });
+
+  /* ── axis change auto-refresh ───────────────────────────────────────────── */
+  [xSel, ySel].forEach(function (s) {
+    if (s) s.addEventListener("change", fetchScatter);
+  });
+
+  /* ── init ───────────────────────────────────────────────────────────────── */
+  loadRecommendations();
+  setTimeout(fetchScatter, 0);
+
+})();
+  </script>
+
+
+  <!-- ── Claim Type Browser ──────────────────────────────────────────────── -->
+  <script>
+(function () {
+  "use strict";
+
+  /* ── state ─────────────────────────────────────────────────────────────── */
+  var ctb       = null;         // full API payload
+  var ctbSel    = null;         // selected claim_type string
+  var ctbSortKey  = "fake_pct";
+  var ctbPostSort = "prob_desc";
+  var ctbLabelF   = "all";
+  var ctbSearchQ  = "";
+  var ctbLoaded   = false;
+
+  /* ── helpers ────────────────────────────────────────────────────────────── */
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function fmtK(n) {
+    n = +(n || 0);
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
+    return String(n);
+  }
+  function probColor(p) { return p > 0.6 ? "#dc2626" : p > 0.4 ? "#d97706" : "#16a34a"; }
+  function fakePctColor(v) { return v > 60 ? "#dc2626" : v >= 40 ? "#d97706" : "#16a34a"; }
+  function fakePctBg(v)    { return v > 60 ? "#fee2e2" : v >= 40 ? "#fef3c7" : "#dcfce7"; }
+
+  /* ── initialisation ─────────────────────────────────────────────────────── */
+  function ctbMaybeInit() {
+    if (ctbLoaded) return;
+    ctbLoaded = true;
+    fetch("/api/v1/claim-browser")
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        ctb = data;
+        ctbRenderSidebar();
+        if (data.claim_types && data.claim_types.length > 0) {
+          ctbSelect(data.claim_types[0].claim_type);
+        }
+      })
+      .catch(function () {
+        var el = document.getElementById("ctb-list");
+        if (el) el.innerHTML = '<p style="color:#dc2626;font-size:13px;">Failed to load data.</p>';
+      });
+  }
+
+  /* ── sidebar ────────────────────────────────────────────────────────────── */
+  function ctbGetSidebarItems() {
+    if (!ctb) return [];
+    var items = ctb.claim_types.slice();    // shallow copy — never mutate original
+    if (ctbSearchQ) {
+      var q = ctbSearchQ.toLowerCase();
+      items = items.filter(function (g) { return g.claim_type.toLowerCase().includes(q); });
+    }
+    if (ctbSortKey === "fake_pct") {
+      items.sort(function (a, b) { return b.fake_pct - a.fake_pct || b.count - a.count; });
+    } else if (ctbSortKey === "count") {
+      items.sort(function (a, b) { return b.count - a.count; });
+    } else if (ctbSortKey === "avg_probability") {
+      items.sort(function (a, b) { return b.avg_probability - a.avg_probability; });
+    }
+    return items;
+  }
+
+  function ctbRenderSidebar() {
+    var listEl = document.getElementById("ctb-list");
+    if (!listEl) return;
+    var items = ctbGetSidebarItems();
+    if (!items.length) {
+      listEl.innerHTML = '<p style="color:#94a3b8;font-size:13px;padding:0.5rem 0;">No results.</p>';
+      return;
+    }
+    listEl.innerHTML = items.map(function (g) {
+      var pct = +(g.fake_pct || 0);
+      var col = fakePctColor(pct);
+      var bg  = fakePctBg(pct);
+      var sel = g.claim_type === ctbSel;
+      return (
+        '<div class="ctb-row' + (sel ? " ctb-row--sel" : "") +
+        '" data-ct="' + esc(g.claim_type) + '"' +
+        ' style="padding:10px 12px;border-radius:8px;cursor:pointer;' +
+        'border:1px solid ' + (sel ? "#2471A3" : "#e2e8f0") + ';' +
+        'background:' + (sel ? "#ebf5fb" : "#fff") + ';margin-bottom:6px;">' +
+        '<div style="font-size:12px;font-weight:600;color:#1e293b;margin-bottom:5px;word-break:break-word;">' +
+          esc(g.claim_type) +
+        '</div>' +
+        '<div style="height:5px;border-radius:3px;background:#f1f5f9;margin-bottom:5px;"' +
+          ' title="' + pct.toFixed(1) + '% fake — ' + (100 - pct).toFixed(1) + '% real">' +
+          '<div style="height:5px;border-radius:3px;background:#dc2626;width:' + Math.min(100, pct) + '%;"></div>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+          '<span style="font-size:10px;background:#f1f5f9;color:#475569;padding:1px 6px;border-radius:10px;">' +
+            (+(g.count || 0)).toLocaleString() + ' posts' +
+          '</span>' +
+          '<span style="font-size:10px;font-weight:700;color:' + col + ';padding:1px 7px;border-radius:10px;background:' + bg + ';">' +
+            pct.toFixed(1) + '% fake' +
+          '</span>' +
+        '</div>' +
+        '</div>'
+      );
+    }).join("");
+
+    listEl.querySelectorAll(".ctb-row").forEach(function (el) {
+      el.addEventListener("mouseenter", function () {
+        if (!el.classList.contains("ctb-row--sel")) el.style.background = "#f8fafc";
+      });
+      el.addEventListener("mouseleave", function () {
+        if (!el.classList.contains("ctb-row--sel")) el.style.background = "#fff";
+      });
+      el.addEventListener("click", function () { ctbSelect(el.dataset.ct); });
+    });
+  }
+
+  /* ── right panel ────────────────────────────────────────────────────────── */
+  function ctbGetGroup() {
+    if (!ctb || !ctbSel) return null;
+    for (var i = 0; i < ctb.claim_types.length; i++) {
+      if (ctb.claim_types[i].claim_type === ctbSel) return ctb.claim_types[i];
+    }
+    return null;
+  }
+
+  function ctbGetPosts(group) {
+    if (!group) return [];
+    var posts = group.posts.slice();        // shallow copy — never mutate original
+    if (ctbLabelF === "1") posts = posts.filter(function (p) { return p.label === 1; });
+    else if (ctbLabelF === "0") posts = posts.filter(function (p) { return p.label === 0; });
+    if (ctbPostSort === "prob_desc")  posts.sort(function (a, b) { return b.probability - a.probability; });
+    else if (ctbPostSort === "prob_asc")   posts.sort(function (a, b) { return a.probability - b.probability; });
+    else if (ctbPostSort === "eng_desc")   posts.sort(function (a, b) { return b.engagement - a.engagement; });
+    else if (ctbPostSort === "ei_desc")    posts.sort(function (a, b) { return b.emotion_intensity - a.emotion_intensity; });
+    else if (ctbPostSort === "date_desc")  posts.sort(function (a, b) { return (b.created_at || "").localeCompare(a.created_at || ""); });
+    return posts;
+  }
+
+  function ctbRenderRight() {
+    var group = ctbGetGroup();
+
+    /* summary strip */
+    var sumEl = document.getElementById("ctb-summary");
+    if (sumEl) {
+      if (!group) {
+        sumEl.innerHTML = "";
+      } else {
+        var probC  = probColor(+(group.avg_probability || 0));
+        var topTag = (group.top_hashtags && group.top_hashtags.length)
+                     ? "#" + esc(group.top_hashtags[0]) : "—";
+        sumEl.innerHTML =
+          '<div style="display:flex;gap:1.5rem;flex-wrap:wrap;align-items:center;' +
+          'padding:10px 14px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:0.5rem;">' +
+          '<div><span style="font-size:10px;color:#64748b;font-weight:500;display:block;">Posts</span>' +
+            '<b style="font-size:15px;color:#1e293b;">' + (+(group.count || 0)).toLocaleString() + '</b></div>' +
+          '<div><span style="font-size:10px;color:#64748b;font-weight:500;display:block;">Avg probability</span>' +
+            '<b style="font-size:15px;color:' + probC + ';">' + (+(group.avg_probability || 0)).toFixed(3) + '</b></div>' +
+          '<div><span style="font-size:10px;color:#64748b;font-weight:500;display:block;">Dominant emotion</span>' +
+            '<b style="font-size:15px;color:#6d28d9;">' + esc(group.dominant_emotion || "unknown") + '</b></div>' +
+          '<div><span style="font-size:10px;color:#64748b;font-weight:500;display:block;">Top hashtag</span>' +
+            '<b style="font-size:15px;color:#0284c7;">' + topTag + '</b></div>' +
+          '</div>';
+      }
+    }
+
+    /* counter */
+    var posts = ctbGetPosts(group);
+    var counterEl = document.getElementById("ctb-counter");
+    if (counterEl) {
+      counterEl.textContent = group
+        ? "Showing " + posts.length + " of " + (group.posts ? group.posts.length : 0) + " posts"
+        : "";
+    }
+
+    /* post grid */
+    var gridEl = document.getElementById("ctb-grid");
+    if (!gridEl) return;
+    if (!group) {
+      gridEl.innerHTML = '<p style="color:#94a3b8;font-size:13px;">Select a claim type from the left.</p>';
+      return;
+    }
+    if (!posts.length) {
+      gridEl.innerHTML = '<p style="color:#94a3b8;font-size:13px;padding:1rem 0;">No posts match the current filter.</p>';
+      return;
+    }
+    gridEl.innerHTML = posts.map(function (p) {
+      var prob      = +(p.probability || 0);
+      var barCol    = probColor(prob);
+      var borderCol = p.label === 1 ? "#dc2626" : "#16a34a";
+      var labelText = p.label === 1 ? "Fake" : "Real";
+      var labelBg   = p.label === 1 ? "#fee2e2" : "#dcfce7";
+      var labelFg   = p.label === 1 ? "#dc2626" : "#16a34a";
+      return (
+        '<div style="border:1px solid #e2e8f0;border-left:4px solid ' + borderCol + ';' +
+        'border-radius:8px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:6px;">' +
+        '<p style="font-size:11px;color:#334155;margin:0;line-height:1.5;word-break:break-word;">' +
+          esc(p.text_preview) +
+        '</p>' +
+        '<div title="Misinformation probability: ' + (prob * 100).toFixed(1) + '%">' +
+          '<div style="height:4px;border-radius:2px;background:#f1f5f9;">' +
+            '<div style="height:4px;border-radius:2px;background:' + barCol + ';width:' + Math.round(prob * 100) + '%;"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">' +
+          '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#f3e8ff;color:#6d28d9;">' +
+            esc(p.dominant_emotion || "?") +
+          '</span>' +
+          '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:' + labelBg + ';color:' + labelFg + ';font-weight:600;">' +
+            labelText +
+          '</span>' +
+          '<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#e0f2fe;color:#0284c7;">' +
+            '&#128065; ' + fmtK(p.views) +
+          '</span>' +
+          '<span style="font-size:10px;margin-left:auto;color:#94a3b8;">' +
+            (prob * 100).toFixed(0) + '%' +
+          '</span>' +
+        '</div>' +
+        '</div>'
+      );
+    }).join("");
+  }
+
+  function ctbSelect(claimType) {
+    ctbSel = claimType;
+    ctbRenderSidebar();
+    ctbRenderRight();
+  }
+
+  /* ── event wiring ───────────────────────────────────────────────────────── */
+  setTimeout(ctbMaybeInit, 0);
+
+  document.addEventListener("DOMContentLoaded", function () {
+
+    /* sidebar sort buttons */
+    document.querySelectorAll(".ctb-sort-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.querySelectorAll(".ctb-sort-btn").forEach(function (b) {
+          var active = (b === btn);
+          b.classList.toggle("ctb-btn--active", active);
+          b.style.background   = active ? "#1e3a8a" : "";
+          b.style.color        = active ? "#fff"    : "";
+          b.style.borderColor  = active ? "#1e3a8a" : "";
+        });
+        ctbSortKey = btn.dataset.sort;
+        ctbRenderSidebar();
+      });
+    });
+
+    /* live search */
+    var searchEl = document.getElementById("ctb-search");
+    if (searchEl) {
+      searchEl.addEventListener("input", function () {
+        ctbSearchQ = searchEl.value;
+        ctbRenderSidebar();
+      });
+    }
+
+    /* post sort dropdown */
+    var postSortEl = document.getElementById("ctb-post-sort");
+    if (postSortEl) {
+      postSortEl.addEventListener("change", function () {
+        ctbPostSort = postSortEl.value;
+        ctbRenderRight();
+      });
+    }
+
+    /* label filter buttons */
+    document.querySelectorAll(".ctb-label-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.querySelectorAll(".ctb-label-btn").forEach(function (b) {
+          var active = (b === btn);
+          b.classList.toggle("ctb-btn--active", active);
+          b.style.background  = active ? "#1e3a8a" : "";
+          b.style.color       = active ? "#fff"    : "";
+          b.style.borderColor = active ? "#1e3a8a" : "";
+        });
+        ctbLabelF = btn.dataset.label;
+        ctbRenderRight();
+      });
+    });
+  });
+
+})();
+  </script>
+</body>
+</html>
